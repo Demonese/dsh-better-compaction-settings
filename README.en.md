@@ -1,0 +1,97 @@
+# Better compaction settings
+
+**Tune context-compaction policy per model without copying a whole preset.**
+
+DeepSeek Harness's shipped backend `@deepseek-ai/dsh-compaction-basic` accepts exact `{ provider, model }` policy overrides (`modelPolicies`), but only through Cordis composition config. Patch `config` blocks **replace the complete entry config**, so changing one compaction parameter means duplicating the entire agent preset.
+
+This plugin keeps those parameters in a **plugin-owned config file** and exposes a Settings page to edit them. At load time it injects them into the shipped backend via Cordis's global `internal/config` waterfall. No preset, profile, or patch config is rewritten.
+
+## What it does
+
+- Per-model overrides with exact `provider + model` matching; unlisted models inherit the global defaults.
+- Global default overrides for the upstream defaults.
+- Budget preview: given a context window and output reservation, show the effective threshold and verbatim-tail budget.
+- Save takes effect immediately: mounted engines are re-resolved, no DSH restart. In-flight compactions keep the policy they started with.
+- Optimistic concurrency via a `revision` fence, so a second window cannot silently overwrite edits.
+- Does not replace `ctx.compaction`, emit session events, or change the surface.
+
+## Install
+
+Requires DeepSeek Harness `>=0.2.2-rc.1 <1.0.0-0` and Node.js `>=22`.
+
+```bash
+dsh plugin --profile web add dsh-better-compaction-settings
+```
+
+The bundled `cordis.patch.yml` only inserts one row and declares `inject` dependencies on the four shipped preset rows; it never copies their `config`.
+
+## Usage
+
+Open **Settings -> Compaction policy**:
+
+1. Fill the global defaults; empty fields inherit upstream defaults.
+2. Add per-model rows with `Provider` / `Model` and the fields to override (expand "Advanced fields" for all nine).
+3. Use "Budget preview" to see the resolved token budgets.
+4. Save. If no running stock engine is detected, a restart prompt is shown.
+
+The nine fields are exactly `BasicCompactionConfig`: `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `summarizationProvider`, `summarizationModel`, `maxTokens`, `compactionRetries`, `maxOverflowRetries`.
+
+## Config file
+
+```
+<DSH_HOME>/storages/dsh-better-compaction-settings/policies.json
+```
+
+Override with `DSH_BETTER_COMPACTION_SETTINGS_FILE`. File mode `0o600`, directory `0o700`, atomic temp-file + rename writes.
+
+```json
+{
+  "version": 1,
+  "revision": 3,
+  "defaults": { "thresholdRatio": 0.75 },
+  "modelPolicies": [
+    {
+      "provider": "deepseek-official",
+      "model": "deepseek-v4-flash",
+      "thresholdRatio": 0.7,
+      "headroomTokens": 4096,
+      "maxTokens": 4096,
+      "retainTokens": 2048
+    }
+  ],
+  "updatedAt": "2026-12-17T12:00:00.000Z"
+}
+```
+
+## How it works
+
+```
+Settings page --POST /plugins/dsh-better-compaction-settings/rpc--> policies.json
+                                                                  |
+                                                                  +--> fiber.update(raw, true)
+                                                                        +--> internal/config waterfall
+                                                                              +--> compaction-basic row's config.modelPolicies
+```
+
+Because `internal/config` is a load-time hook and preset rows are created concurrently, the plugin provides a gate service that `cordis.patch.yml` adds to the preset rows' `inject` list. Injection only changes the waterfall's return value, never `fiber.config`, so repeated resolution cannot accumulate overrides. See [Architecture](docs/architecture.md).
+
+## Limitations
+
+- Only affects the shipped `dsh-compaction-basic`; third-party compaction engines are out of scope.
+- Each save remounts the mounted engine, briefly reloading `ctx.compaction` and `/compact`. Sessions and logs are unaffected.
+- Host versions without `internal/config` or `Fiber.update` degrade to a warning and require a restart.
+- Token accounting remains the upstream `tokenMeter` heuristic; this plugin changes policy only.
+
+## Development
+
+```bash
+npm test
+npm run check
+npm run pack:release
+```
+
+See [AGENTS.md](AGENTS.md), [Configuration](docs/configuration.md), [Development](docs/development.md).
+
+## License
+
+[MIT](LICENSE)

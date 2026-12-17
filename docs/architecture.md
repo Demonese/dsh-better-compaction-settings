@@ -1,0 +1,116 @@
+# 架构说明
+
+[返回 README](../README.md) · [配置指南](configuration.md) · [开发与发布](development.md)
+
+## 问题
+
+官方压缩后端 `@deepseek-ai/dsh-compaction-basic` 的策略来自 Cordis 组合配置：
+
+```yaml
+- id: compaction
+  name: cordis:group
+  isolate: { compaction: true, toolResultPruner: true }
+  config:
+    - id: compaction-basic
+      name: '@deepseek-ai/dsh-compaction-basic'
+      config:
+        modelPolicies:
+          - provider: deepseek-official
+            model: deepseek-v4-flash
+            thresholdRatio: 0.7
+```
+
+这一行位于 agent preset 的 `config.plugins` 内部。profile / bundle 的 patch 层只按**顶层 id** 匹配，进不到 preset 内部；而 patch 的 `config` 是**整块替换**语义（见宿主 `docs/.../2026-09-19-profile-owned-live-configuration.md`）。因此想改一个 `modelPolicies`，只能把整个 preset 配置抄一遍——既脆弱又会在 preset 升级时冲突。
+
+另外 `BasicCompactionEngine` 的 `static Config` 没有任何 `.volatile()` 字段，所以它**不会出现在宿主 Settings 表单里**；`ctx.settings` / `configForms` 那条「热改配置」链路对它不可用。
+
+## 方案
+
+插件走三条独立的通道，全部不改宿主拥有的文件：
+
+| 通道 | 实现 | 时机 |
+| --- | --- | --- |
+| 配置注入 | `internal/config` 全局 waterfall | 每个 fiber 解析配置时 |
+| 配置读写 | 自有 `policies.json` + 一个 `webServer` 精确路由 | 设置页交互时 |
+| 热生效 | `Fiber.update(raw, true)` 重新解析已挂载引擎 | 保存成功后 |
+
+```
+设置页 (lib/client.js)
+   │ POST /plugins/dsh-better-compaction-settings/rpc
+   ▼
+lib/rpc.js ── describe / replace / preview ──> lib/policy-store.js ──> policies.json
+                                                     │
+                                                     │ 写盘成功
+                                                     ▼
+lib/index.js reloadEngines() ──> fiber.update({...raw, ...injected}, true)
+                                       │
+                                       ▼
+                     internal/config waterfall (lib/config-inject.js)
+                                       │
+                                       ▼
+              compaction-basic 行的 config.modelPolicies → BasicCompactionEngine
+```
+
+### 1. 加载期注入
+
+`ctx.on('internal/config', (fiber, next) => ..., { global: true })`。宿主在 `Fiber.resolveConfig()` 里以 `fiber` 为第一参数、以 `() => config` 为 innermost `next` 分发这个 waterfall；内建监听器在外层做 `runtime.Config` 的 schema 校验。本插件先 `next()` 拿到已校验的配置树，再交给 `injectPolicyIntoConfig()`：
+
+- 识别行树的三种形状：数组、`{ plugins: [...] }`、`{ config: { plugins: [...] } }`；
+- 递归遍历每行的 `config`（含裸数组），用 `name === '@deepseek-ai/dsh-compaction-basic'` 或 `id === 'compaction-basic'` 精确匹配；
+- 把 `defaults` 与 `modelPolicies` 合并进该行的 `config`，其余键（`auto` 等）保留；
+- **只改返回值**，不写 `fiber.config`，也不写任何 patch 文件，所以重复解析不累积。
+
+注入值最终会经过官方 `resolveConfig()` 的二次校验，因此 `lib/policy-schema.js` 完整复刻了那套约束（白名单、比例范围、整数、互斥、成对、去重、`retainRatio < thresholdRatio`）。非法配置会让插件加载失败并给出明确错误，而不是静默生效。
+
+### 2. 加载顺序屏障
+
+`internal/config` 是**加载期** hook，宿主用 `Promise.all` 并行创建 preset 行；「配置树里能看到本插件」不能证明监听器已注册且早于目标行解析。插件通过 `ctx.reflect.provide('betterCompactionSettingsGate', true)` 暴露一个 gate 服务，并在自带的 `cordis.patch.yml` 里给四个 shipped preset 行加 `inject` 依赖：
+
+```yaml
+- insert:
+    - id: better-compaction-settings
+      name: dsh-better-compaction-settings
+- id: preset-standard
+  inject: [betterCompactionSettingsGate]
+  ...
+```
+
+这些是**增量行**，不含任何 `config` 块，不复制 preset 配置。`scripts/check.mjs` 有一条门禁专门防止有人在这里粘贴 `config:` 块。
+
+### 3. 配置存储
+
+`<DSH_HOME>/storages/dsh-better-compaction-settings/policies.json`（可由 `DSH_BETTER_COMPACTION_SETTINGS_FILE` 覆盖）。写入是「临时文件 + `rename`」的原子替换，文件 `0o600`、目录 `0o700`，Windows 下按延迟序列重试 `EPERM/EACCES/EBUSY`。`revision` 单调递增，设置页提交时带 `expectedRevision`，不匹配返回 `conflict`。
+
+读取发生在每个注入与 RPC 边界，所以外部编辑文件后无需重启即可被下一次压缩决策采用。
+
+### 4. RPC 与安全
+
+外部插件无法扩展宿主生成的 Typert remote manifest，因此用一个 `webServer.register({ kind: 'exact', path, auth: 'required' })` 路由承载小型 JSON 协议：
+
+- `describe` → 当前文档 + 路径 + 修订号；
+- `replace` → 校验、写盘、重载引擎，返回最新 describe 与重载结果；
+- `preview` → 用 `resolveEffectivePolicy` + `resolveCompactSpec` 算出阈值/保留预算。
+
+边界：仅 POST、`application/json`、64 KB body 上限；拒绝 `sec-fetch-site: cross-site/cross-origin` 与不匹配 `Origin`；宿主传入 peer 时要求 `principal.kind === 'owner'`；外层 `auth: 'required'` 由宿主 `webserver/authorize` 把关。
+
+### 5. 保存后的热生效
+
+官方后端在构造时执行 `this.config = resolveConfig(config)` 并 `deepFreeze`，运行期没有配置提供者 seam。因此保存成功后，插件对在 `internal/config` 期间识别到的 basic 引擎 fiber 调用：
+
+```js
+fiber.update({ ...fiber.config, ...injected }, true);
+```
+
+`noSave: true` 抑制 `internal/commit`（不写 patch 文件）；`update` 会重新走 `resolveConfig` → schema 校验 → `internal/update` waterfall → `restart()`。因为传入的是刚从 store 读出的最新值，无需重启 preset 行。
+
+代价：`ctx.compaction` 会短暂注销，`command-compact`（`inject: ['compaction']`）随之重载；Session 与 append-only 日志完全不受影响。若宿主版本不提供 `internal/config` 或 `Fiber.update`，`reloadEngines()` 返回 `restarted: 0`，UI 提示重启 DSH，但**已写盘的配置不回滚**。
+
+## 不变量
+
+- `compaction/*` 会话事件、`surfaceOp: replace`、系统头重建等全部仍由官方后端负责，本插件一行都不碰。
+- 「模型可见 ⟺ 已记录」不受影响：本插件只改传给后端的策略数值。
+- 卸载插件 = 移除 waterfall 与路由 = 官方后端回到 preset 声明的配置；`policies.json` 作为用户数据保留。
+
+## 与宿主版本的关系
+
+依赖 `internal/config`（global waterfall）、`Fiber.update(config, noSave)`、`webServer.register`、`window.__ModuleLoader__.load`、slots `settings.section` / `plugins.detail.section`、`ctx.locale`。所有调用都做 duck typing 与降级告警。若宿主未来为 `compaction-basic` 增加 `.volatile()` 配置或正式的策略提供者 seam，本项目可以退化为该 seam 的一个消费者，届时删除注入器即可。

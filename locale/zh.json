@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "更顺手的压缩参数",
+    "description": "用插件自有配置文件与设置页，按 provider/model 精确定制官方上下文压缩参数。不改写任何 preset 或 patch 配置，保存后无需重启 DSH。"
+  }
+}
