@@ -205,6 +205,16 @@ check('all configurable row fields stay visible, with Remove in the row footer',
     'Remove button must live in the row footer');
 });
 
+check('toolbars closing a card keep the official 16px bottom inset', () => {
+  const client = read('client/lib/client.js');
+  assert(/cardToolbar: \{[\s\S]{0,240}?padding: '12px 0 16px'/.test(client),
+    'card-closing toolbar must mirror the official 16px spacing step');
+  assert((client.match(/style: styles\.cardToolbar/g) ?? []).length === 2,
+    'both card-closing toolbars must use the inset style');
+  assert(/style: styles\.toolbar \},[\s\S]{0,120}?t\('reload'\)/.test(client),
+    'the toolbar outside cards must keep its top-only inset');
+});
+
 check('client fallback defaults match upstream schema', () => {
   const blockOf = (text, name) => {
     const match = text.match(new RegExp(`${name}\\s*=\\s*Object\\.freeze\\(\\s*\\{([\\s\\S]*?)\\}\\s*\\)`));

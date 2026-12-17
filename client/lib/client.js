@@ -254,6 +254,14 @@ window.__ModuleLoader__.load({
       rowHead: { display: 'flex', gap: '10px', alignItems: 'flex-end', flexWrap: 'wrap' },
       rowFooter: { display: 'flex', justifyContent: 'flex-start', padding: '8px 0 12px' },
       toolbar: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', padding: '12px 0 0' },
+      // A toolbar closing a card needs its own bottom inset: the official
+      // `.card` has no bottom padding, and official content insets itself by
+      // 16px (SettingsForm.module.css .footer, CurrentVersionRow.module.css)
+      // or 12px (fields.module.css .field). Mirror the 16px step so a button
+      // never sits on the card border.
+      cardToolbar: {
+        display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', padding: '12px 0 16px',
+      },
       previewGrid: { display: 'flex', gap: '12px', flexWrap: 'wrap' },
       previewCell: { display: 'flex', flexDirection: 'column', gap: '6px', flex: '1 1 160px', minWidth: 0 },
       status: { fontSize: '12px', lineHeight: 1.5, padding: '8px 0 0' },
@@ -944,7 +952,7 @@ window.__ModuleLoader__.load({
               group(t('modelPolicies'), t('modelPoliciesHint'), [
                 form.rows.length === 0 ? h('p', { style: styles.cardHint }, t('noRows')) : null,
                 ...form.rows.map(renderRow),
-                h('div', { style: styles.toolbar },
+                h('div', { style: styles.cardToolbar },
                   h(Controls.Button, { variant: 'outline', size: 'sm', onClick: addRow }, t('addRow')),
                 ),
               ]),
@@ -979,7 +987,7 @@ window.__ModuleLoader__.load({
                     ),
                   ),
                 ),
-                h('div', { style: styles.toolbar },
+                h('div', { style: styles.cardToolbar },
                   h(Controls.Button, { variant: 'outline', size: 'sm', onClick: runPreview }, t('runPreview')),
                   preview ? h('span', {
                     style: { ...styles.status, padding: 0, color: preview.kind === 'error' ? TOKENS.error : TOKENS.success },

@@ -159,6 +159,20 @@ npm run verify:host -- \
 
 排查记录：第一版探针用 `typeof Button === 'function'` 判定官方控件，真机上 `Button` / `Input` 是 `React.forwardRef` 对象（`typeof` 为 object），导致误判并回退到 token 控件。改为 `isComponent()`（接受 function 或 object）后 `__BCS_STYLE_SOURCE__` 变成 `stock:...`，官方 CSS Module 类出现。
 
+## 卡片底部留白验收修复的复验（0.2.2）
+
+用户反馈「按钮离卡片底部边距不足」后，把两个 `0.2.2` tgz 装回真实实例（30800）并刷新 boot manifest，Firefox 打开 **Settings → Compaction policy**，直接量 DOM 像素：
+
+| 检查 | 结果 |
+| --- | --- |
+| `Add override` 与卡片下边框 | 按钮 `getBoundingClientRect().bottom` 到卡片 `bottom` 为 **17px**（`padding: 12px 0 16px` + 0.5px 边框），父级 `cardPadding: 0 16px`、`cardRadius: 20px` 与官方 `.card` 一致 |
+| `Compute` 与卡片下边框 | 同为 **17px**，两处工具栏计算样式均为 `12px 0px 16px` |
+| 卡片外工具栏 | `Reload` 的父级仍为 `12px 0px 0px`，没有多余下边距 |
+| 官方控件分支 | `__BCS_STYLE_SOURCE__ === 'stock:@deepseek-ai/dsh-client-ui-primitives/client'`，按钮仍带 `D8qCfW_button D8qCfW_outline D8qCfW_sm` 官方类 |
+| 控制台与配置 | `console.error` 捕获为空；全程未点 Save，`describe` 仍为 `revision: 2`（用户自己的配置未被改动） |
+
+截图留存：`/home/ubuntu/.firefox-mcp/output/bcs-0.2.2-bottom-inset.png`。
+
 ## 未覆盖的部分
 
 - 没有在真实 provider 上触发一次完整的压缩事务（需要长会话与真实计费/上下文窗口）。已验证的是「策略确实进入 `BasicCompactionEngine` 的构造配置」这一决定性前提，以及宿主能正常用 mock LLM 完成一次 agent 任务。

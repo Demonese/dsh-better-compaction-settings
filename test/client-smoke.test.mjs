@@ -357,6 +357,19 @@ test('all row fields are always visible and Remove sits at the left of the row f
   }
 });
 
+test('card-closing toolbars inset their buttons 16px from the card border', async () => {
+  const { section, resetHooks, Controls } = await buildSection({ 0: false, 2: { revision: 0, defaults: {}, rows: [] } });
+  const nodes = render(section, resetHooks);
+  const bars = nodes.filter(node => node?.props?.style?.padding === '12px 0 16px');
+  assert.equal(bars.length, 2, 'both card-closing toolbars need a bottom inset');
+  const labels = bars.flatMap(bar => flatten(bar)
+    .filter(node => node?.type === Controls.Button)
+    .map(node => node.children.filter(child => typeof child === 'string').join('')));
+  assert.deepEqual(labels, ['添加模型覆盖', '计算']);
+  // The Reload toolbar outside any card keeps its top-only inset.
+  assert.ok(nodes.some(node => node?.props?.style?.padding === '12px 0 0'));
+});
+
 test('row catalog selection stages the exact provider/model pair', async () => {
   const { section, resetHooks } = await buildSection({ 2: ROW_FORM, 7: CATALOG });
   const selector = fieldNodes(render(section, resetHooks))
