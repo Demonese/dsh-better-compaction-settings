@@ -206,7 +206,7 @@ const CATALOG = {
 };
 
 test('summarization selector is one grouped control driven by the model catalog', async () => {
-  const { section, resetHooks } = await buildSection({ 8: CATALOG });
+  const { section, resetHooks } = await buildSection({ 7: CATALOG });
   const selector = fieldNodes(render(section, resetHooks))
     .find(node => node.props.fieldKey === 'summarizationRoute');
   assert.ok(selector);
@@ -246,10 +246,10 @@ test('custom route uses one text box with the inherit label as placeholder', asy
     },
     rows: [{ key: 'row-x', provider: 'p', model: 'm', fields: {} }],
   };
-  const { section, resetHooks } = await buildSection({ 2: form, 8: { groups: [], status: 'unavailable', error: null } });
+  const { section, resetHooks } = await buildSection({ 2: form, 7: { groups: [], status: 'unavailable', error: null } });
   const selectors = fieldNodes(render(section, resetHooks))
     .filter(node => node.props.fieldKey === 'summarizationRoute');
-  assert.equal(selectors.length, 1, 'collapsed rows do not show the advanced selector');
+  assert.equal(selectors.length, 2, 'global defaults and the always-visible row selector');
   assert.deepEqual(selectors[0].props.route,
     { provider: 'custom-p', model: 'custom-m', mode: '', text: 'custom-p/custom-m' });
   const rendered = flatten(selectors[0].type(selectors[0].props));
@@ -261,16 +261,16 @@ test('custom route uses one text box with the inherit label as placeholder', asy
   assert.equal(rendered.filter(node => node?.type === 'optgroup')[0].props.label, '已保存但当前不可用');
 });
 
-test('expanded rows label the inherited summarization route explicitly', async () => {
+test('rows always label the inherited summarization route explicitly', async () => {
   const form = {
     revision: 0,
     defaults: { summarizationProvider: 'custom-p', summarizationModel: 'custom-m' },
     rows: [{ key: 'row-x', provider: 'p', model: 'm', fields: {} }],
   };
-  const { section, resetHooks } = await buildSection({ 2: form, 5: { 'row-x': true }, 8: CATALOG });
+  const { section, resetHooks } = await buildSection({ 2: form, 7: CATALOG });
   const selectors = fieldNodes(render(section, resetHooks))
     .filter(node => node.props.fieldKey === 'summarizationRoute');
-  assert.equal(selectors.length, 2, 'global defaults and the expanded row');
+  assert.equal(selectors.length, 2, 'global defaults and the row, without any toggle');
   assert.equal(selectors[0].props.emptyLabel, '默认 继承对话模型');
   assert.equal(selectors[1].props.emptyLabel, '继承 custom-p/custom-m');
 });
@@ -282,7 +282,7 @@ const ROW_FORM = {
 };
 
 test('per-model rows use one grouped selector instead of provider/model inputs', async () => {
-  const { section, resetHooks } = await buildSection({ 2: ROW_FORM, 8: CATALOG });
+  const { section, resetHooks } = await buildSection({ 2: ROW_FORM, 7: CATALOG });
   const nodes = render(section, resetHooks);
   // Regression: the row used to expose two coupled text inputs with
   // "例如 deepseek-official" / "例如 deepseek-v4-flash" placeholders.
@@ -301,8 +301,26 @@ test('per-model rows use one grouped selector instead of provider/model inputs',
   assert.equal(rendered.filter(node => node?.type === 'input').length, 0);
 });
 
+test('all row fields are always visible and Remove sits at the left of the row footer', async () => {
+  const { section, resetHooks } = await buildSection({ 2: ROW_FORM, 7: CATALOG });
+  const nodes = render(section, resetHooks);
+  const buttons = nodes.filter(node => node?.type === 'button');
+  const labels = buttons.map(node => node.children.filter(child => typeof child === 'string').join(''));
+  assert.ok(!labels.includes('高级字段') && !labels.includes('常用字段'), 'visibility toggle must be gone');
+  assert.equal(labels.filter(label => label === '删除').length, 1);
+  const footer = nodes.find(node => node?.props?.style?.justifyContent === 'flex-start');
+  assert.ok(footer, 'row footer missing');
+  assert.equal(footer.children.filter(child => child?.type === 'button')[0].children[0], '删除');
+  // One copy in the global defaults plus one in the row: no field is hidden.
+  const fields = fieldNodes(nodes);
+  for (const key of ['thresholdRatio', 'headroomTokens', 'retainRatio', 'retainTokens',
+    'maxTokens', 'compactionRetries', 'maxOverflowRetries', 'summarizationRoute']) {
+    assert.equal(fields.filter(node => node.props.fieldKey === key).length, 2, `${key} must be visible in the row`);
+  }
+});
+
 test('row catalog selection stages the exact provider/model pair', async () => {
-  const { section, resetHooks } = await buildSection({ 2: ROW_FORM, 8: CATALOG });
+  const { section, resetHooks } = await buildSection({ 2: ROW_FORM, 7: CATALOG });
   const selector = fieldNodes(render(section, resetHooks))
     .find(node => node.props.fieldKey === 'modelRoute');
   const calls = [];
@@ -323,7 +341,7 @@ test('row custom mode keeps a single text box and preserves saved routes', async
       key: 'row-x', provider: 'p', model: 'm', routeMode: 'custom', routeText: 'p/m', fields: {},
     }],
   };
-  const { section, resetHooks } = await buildSection({ 2: form, 8: CATALOG });
+  const { section, resetHooks } = await buildSection({ 2: form, 7: CATALOG });
   const selector = fieldNodes(render(section, resetHooks))
     .find(node => node.props.fieldKey === 'modelRoute');
   assert.deepEqual(selector.props.route, { provider: 'p', model: 'm', mode: 'custom', text: 'p/m' });

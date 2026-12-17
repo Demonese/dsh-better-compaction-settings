@@ -114,6 +114,18 @@ npm run verify:host -- \
 | 「Reload (discard unsaved changes)」 | 临时行清除，回到 `No per-model overrides yet.`，revision 仍为 1，落盘配置未改动 |
 | 行内字段 placeholder | 仍是 `inherits 0.42` / `inherits 65536` / `inherits 0.16` / `empty = use default`，继承语义未受影响 |
 
+## 全字段直显与删除按钮位置的浏览器复验（0.1.6）
+
+去掉行内的「高级字段 / 常用字段」可见性切换，并把「删除」移到行卡片底部左对齐。在未重启的常驻 `web` 宿主上刷新浏览器后复验：
+
+| 检查 | 结果 |
+| --- | --- |
+| 新增一条覆盖行 | 行内直接出现 `Target model` 下拉 + 7 个标量字段（`thresholdRatio` / `retainRatio` / `headroomTokens` / `retainTokens` / `maxTokens` / `compactionRetries` / `maxOverflowRetries`）+ `Summary model` 下拉，无需任何展开操作 |
+| 切换按钮 | 设置页按钮清单里不存在 `Advanced fields` / `Common fields`；只有 1 个 `Remove` |
+| 删除按钮位置 | 父容器 `display:flex; justify-content:flex-start; margin-top:12px`，是行卡片最后一个子元素，距行左边框 13px、距行底 13px，即底部左对齐 |
+| 点击 `Remove` | 临时行消失，回到 `No per-model overrides yet.`，revision 仍为 1 |
+| 落盘配置 | 全程未点 Save，`policies.json` 未被改动 |
+
 ## 未覆盖的部分
 
 - 没有在真实 provider 上触发一次完整的压缩事务（需要长会话与真实计费/上下文窗口）。已验证的是「策略确实进入 `BasicCompactionEngine` 的构造配置」这一决定性前提，以及宿主能正常用 mock LLM 完成一次 agent 任务。

@@ -1,6 +1,6 @@
 {
   "name": "dsh-better-compaction-settings",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "type": "module",
   "main": "./lib/index.js",
   "description": "DeepSeek Harness 插件：以插件自有配置文件 + 设置页按 provider/model 定制官方上下文压缩参数，无需改写 preset 或 patch 配置。",

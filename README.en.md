@@ -30,7 +30,7 @@ The bundled `cordis.patch.yml` only inserts one row and declares `inject` depend
 Open **Settings -> Compaction policy**:
 
 1. Fill the global defaults; grey placeholder text in an empty field shows the default that will actually apply (e.g. `default 0.8`).
-2. Add per-model rows and pick the target provider/model from the "Target model" selector (grouped by provider, with a "Custom…" fallback), then fill the fields to override; empty fields show the value they inherit (e.g. `inherits 0.42`). Expand "Advanced fields" for all nine; "Summary model" uses the same grouped selector, whose default option reads `default: inherits conversation model`.
+2. Add per-model rows and pick the target provider/model from the "Target model" selector (grouped by provider, with a "Custom…" fallback), then fill the fields to override; all nine fields are always visible and empty fields show the value they inherit (e.g. `inherits 0.42`). "Summary model" uses the same grouped selector, whose default option reads `default: inherits conversation model`; each row's "Remove" button sits at the bottom left of the row.
 3. Use "Budget preview" to see the resolved token budgets.
 4. Save. If no running stock engine is detected, a restart prompt is shown.
 

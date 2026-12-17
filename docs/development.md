@@ -70,5 +70,5 @@ docs/                     架构、配置、开发文档
 也可手动安装本地包验证：
 
 ```bash
-dsh plugin --profile web add /absolute/path/dsh-better-compaction-settings-0.1.5.tgz
+dsh plugin --profile web add /absolute/path/dsh-better-compaction-settings-0.1.6.tgz
 ```

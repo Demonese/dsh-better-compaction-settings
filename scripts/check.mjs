@@ -101,6 +101,18 @@ check('per-model rows use one grouped selector', () => {
   assert(/selectModel: '选择模型…'/.test(client), 'row empty option label drifted');
 });
 
+check('all configurable row fields stay visible, with Remove in the row footer', () => {
+  const client = read('lib/client.js');
+  assert(!/BASIC_FIELDS|setExpanded|t\('advanced'\)|t\('basic'\)/.test(client),
+    'advanced/common visibility toggle must not come back');
+  assert(/renderFields\(row\.fields,[\s\S]{0,240}?ALL_FIELDS/.test(client),
+    'row must render every configurable field');
+  assert(/rowFooter: \{[^}]*justifyContent: 'flex-start'/.test(client),
+    'row footer must be left aligned');
+  assert(/h\('div', \{ style: styles\.rowFooter \},[\s\S]{0,160}?t\('removeRow'\)/.test(client),
+    'Remove button must live in the row footer');
+});
+
 check('client fallback defaults match upstream schema', () => {
   const blockOf = (text, name) => {
     const match = text.match(new RegExp(`${name}\\s*=\\s*Object\\.freeze\\(\\s*\\{([\\s\\S]*?)\\}\\s*\\)`));
