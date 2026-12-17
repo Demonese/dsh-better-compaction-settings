@@ -214,6 +214,22 @@ npm run verify:host -- \
 
 截图留存：`/home/ubuntu/.firefox-mcp/output/bcs-0.2.5-nav-order.png`。浏览器宿主为英文 locale / light 主题，中文分支由离线测试覆盖。
 
+## 导航图标改用官方 /compact glyph 的复验（0.2.6）
+
+两个 `0.2.6` tgz 装回真实实例（30800）并刷新 boot manifest，Firefox 直接读取设置面板 `nav button` 内的 `<svg data-icon>`：
+
+| 检查 | 结果 |
+| --- | --- |
+| 五个导航图标 | `General` = `dsw-icon-settings-outline-medium`、`Models` = `dsw-icon-data-outline-medium`、**`Compaction policy` = `dsw-icon-compact-outline-medium`**、`Agent presets` = `dsw-icon-agent-preset-outline-medium`、`Remote connection` = `dsw-icon-remote-connection-outline-medium`；与官方 `ui-commands` 的 `hostFace('compact', IconCompactOutlineRegular)` 同一 glyph |
+| slot 装配 | 每行都有 `<span data-slot="settings.section.icon">`，图标 svg 为 `16×16`，`color` 继承壳层按钮色；非通用齿轮、无自绘 SVG |
+| active 状态 | 点开 `Compaction policy` 后该行 `aria-current="true"`，图标仍为 `dsw-icon-compact-outline-medium`，页面 7 个本地化标签 + 7 个 help 按钮正常 |
+| 官方控件分支 | `__BCS_STYLE_SOURCE__ === 'stock:@deepseek-ai/dsh-client-ui-primitives/client'`，`console.error` 为空 |
+| 配置未改 | 全程未点 Save，`describe` 仍 `revision: 2` |
+
+截图留存：`/home/ubuntu/.firefox-mcp/output/bcs-0.2.6-compact-icon.png`；候选网格截图 `/home/ubuntu/.firefox-mcp/output/bcs-icon-candidates-grid.png`（由宿主官方 sprite 真实渲染，14 个候选全部可见）。
+
+**本轮环境限制**：`npm run verify:host` 的隔离宿主无法启动到 web 阶段（25s 内无 `dsh web: http://`、端口不监听、stdout/stderr 无错误，仅探针输出）。已做 A/B：把 `client/lib/client.js` 临时换回 0.2.5 内容仍复现，且**完全不带插件、不带 patch 的干净 `DSH_HOME` 宿主同样挂起**，故判定与本次图标改动无关，属运行环境的宿主启动问题。因此本轮 10 项宿主检查未执行完成；上一版 0.2.5 该项全绿，核心验收改由真实 30800 实例 + Firefox 完成。
+
 ## 未覆盖的部分
 
 - 没有在真实 provider 上触发一次完整的压缩事务（需要长会话与真实计费/上下文窗口）。已验证的是「策略确实进入 `BasicCompactionEngine` 的构造配置」这一决定性前提，以及宿主能正常用 mock LLM 完成一次 agent 任务。

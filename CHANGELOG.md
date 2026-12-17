@@ -2,6 +2,20 @@
 
 本文件记录用户可见的变更。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.2.6] - 2026-12-17
+
+### 改进
+
+- 「压缩参数」原先沿用外壳默认的齿轮图标，与「通用设置」重复且表达不出「上下文压缩」；现注册官方 `/compact` 命令同款图标 `IconCompactOutlineMedium`（官方 `ui-commands/src/client/presentation.ts` 里 `hostFace('compact', ...)` 用的同一 glyph）。
+- 按「官方控件优先」原则，图标直接取自 `@deepseek-ai/dsh-client-ui-primitives/client`，通过 `settings.section.icon` 注册（`id` 必须等于 section id），壳层传入的 `size` 原样转发；`active` 由壳层的按钮颜色处理，图标不自绘、不注入 CSS。
+- 旧宿主拿不到官方 primitives 时**不注册**图标，壳层自然回退默认齿轮，不产生自绘近似图形或白屏。
+- 新增静态门禁「settings nav icon uses the stock /compact glyph」与冒烟测试，锁定官方组件来源、注册 id、`size` 转发、以及无官方控件时不注册。
+
+### 验证
+
+- 70 项离线测试 + 20 项静态门禁全绿；两个 `0.2.6` tgz 装回真实实例后由 Firefox 复验导航图标的官方 sprite 引用与 `active` 状态、控制台零错误；详见 [宿主验证](docs/verification.md)。
+- 本轮 `verify:host` 的隔离宿主启动受阻（干净无插件宿主同样挂起，已 A/B 确认与插件无关），10 项宿主检查未执行完成，原因与替代验收方式记录在验证文档。
+
 ## [0.2.5] - 2026-12-17
 
 ### 改进

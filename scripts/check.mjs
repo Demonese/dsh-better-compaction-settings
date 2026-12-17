@@ -159,6 +159,19 @@ check('settings nav order follows the stock scale', () => {
     'the stock order scale must stay documented beside the registration');
 });
 
+check('settings nav icon uses the stock /compact glyph', () => {
+  const client = read('client/lib/client.js');
+  assert(client.includes('isComponent(Controls.IconCompactOutlineMedium)'),
+    'nav icon must come from the stock primitives object');
+  assert(client.includes("ctx.slots.inject('settings.section.icon'"), 'icon slot not registered');
+  assert(/\{ name: 'settings\.section\.icon', id: PAGE_ID \}/.test(client),
+    'icon registration id must target our section');
+  assert(/const SectionIcon = \(\{ size \}\) => h\(StockIcon, \{ size: size \?\? 16 \}\)/.test(client),
+    'shell-provided size must be forwarded to the stock glyph');
+  assert(client.includes('if (StockIcon)'), 'older hosts must not register a drawn glyph');
+  assert(!/h\('svg'/.test(client), 'the plugin must never draw its own nav icon');
+});
+
 check('client prefers stock controls, then official style tokens', () => {
   const client = read('client/lib/client.js');
   assert(client.includes("'@deepseek-ai/dsh-client-ui-primitives/client',"),

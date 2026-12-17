@@ -283,6 +283,12 @@ window.__ModuleLoader__.load({
      * bundle and `require` resolves synchronously. The token-only fallbacks are
      * never used on a stock host; they keep older hosts from white-screening.
      */
+    // `Button` and `Input` are React forwardRef objects, not plain functions;
+    // a `typeof === 'function'` probe would wrongly reject a stock host. Shared
+    // by the control probe below and the section-icon registration in apply().
+    const isComponent = value => value !== null
+      && (typeof value === 'function' || typeof value === 'object');
+
     function loadOfficial() {
       // The module table keys `immediately` rows by package name, while the
       // published exports map also accepts the documented `/client` subpath.
@@ -293,10 +299,6 @@ window.__ModuleLoader__.load({
         '@deepseek-ai/dsh-client-ui-primitives',
       ];
       const reasons = [];
-      // `Button` and `Input` are React forwardRef objects, not plain functions;
-      // a `typeof === 'function'` probe would wrongly reject a stock host.
-      const isComponent = value => value !== null
-        && (typeof value === 'function' || typeof value === 'object');
       for (const spec of specs) {
         try {
           const primitives = require(spec);
@@ -361,6 +363,11 @@ window.__ModuleLoader__.load({
     }
 
     const Controls = loadOfficial();
+    // Same glyph the stock `/compact` command uses (ui-commands presentation).
+    // Only the stock primitives object carries it; tokenControls() has no icon,
+    // in which case the shell keeps its default gear instead of a drawn glyph.
+    const StockIcon = isComponent(Controls.IconCompactOutlineMedium)
+      ? Controls.IconCompactOutlineMedium : null;
 
     function formatTemplate(template, vars) {
       let text = String(template ?? '');
@@ -1060,6 +1067,19 @@ window.__ModuleLoader__.load({
         ));
       } catch (error) {
         console.warn('[better-compaction-settings] settings.section unavailable:', error?.message ?? error);
+      }
+      if (StockIcon) {
+        // Registration id must equal the target section id; the shell owns the
+        // button chrome and passes { size, active } to this inline icon slot.
+        const SectionIcon = ({ size }) => h(StockIcon, { size: size ?? 16 });
+        try {
+          ctx.slots.inject('settings.section.icon', () => ctx.slots.register(
+            { name: 'settings.section.icon', id: PAGE_ID },
+            SectionIcon,
+          ));
+        } catch (error) {
+          console.warn('[better-compaction-settings] settings.section.icon unavailable:', error?.message ?? error);
+        }
       }
       try {
         ctx.slots.inject('plugins.detail.section', () => ctx.slots.register(

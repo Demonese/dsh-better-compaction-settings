@@ -14,9 +14,11 @@ import assert from 'node:assert/strict';
 
 const PRIMITIVES = '@deepseek-ai/dsh-client-ui-primitives/client';
 
-/** Transparent stand-ins for the four stock controls used by the page. */
+/** Transparent stand-ins for the stock controls used by the page. */
 function officialStub(React) {
   const h = React.createElement;
+  const IconCompactOutlineMedium = ({ size }) =>
+    h('svg', { width: size, height: size, 'data-icon': 'dsw-icon-compact-outline-medium' });
   const Button = ({ children, variant, size, ...rest }) =>
     h('button', { type: 'button', ...rest }, children);
   const Input = props => h('input', props);
@@ -32,7 +34,7 @@ function officialStub(React) {
     h('div', null, h('button', {
       type: 'button', disabled: !state.dirty || state.invalid || state.saving, onClick: onSave,
     }, state.saving ? labels.saving : labels.save)));
-  return { Button, Input, SettingsValueField, SettingsForm };
+  return { Button, Input, SettingsValueField, SettingsForm, IconCompactOutlineMedium };
 }
 
 const DESCRIBE = {
@@ -124,7 +126,10 @@ async function buildSection(stateOverrides = {}, options = {}) {
     },
   };
   module.apply(ctx);
-  assert.deepEqual(registrations.map(entry => entry.name), ['settings.section', 'plugins.detail.section']);
+  const expectedSlots = options.noOfficial
+    ? ['settings.section', 'plugins.detail.section']
+    : ['settings.section', 'settings.section.icon', 'plugins.detail.section'];
+  assert.deepEqual(registrations.map(entry => entry.name), expectedSlots);
 
   const registered = [];
   for (const entry of registrations) {
@@ -138,14 +143,24 @@ async function buildSection(stateOverrides = {}, options = {}) {
     ctx.slots.register = originalRegister;
     assert.equal(typeof disposer, 'function');
   }
-  assert.equal(registered.length, 2);
+  assert.equal(registered.length, expectedSlots.length);
+  const icon = registered.find(entry => entry.descriptor.name === 'settings.section.icon');
+  if (options.noOfficial) {
+    assert.equal(icon, undefined, 'older hosts must keep the shell default gear');
+  } else {
+    assert.ok(icon, 'stock compact icon is not registered');
+    assert.equal(icon.descriptor.id, 'better-compaction-settings', 'icon id must target our section');
+    const node = icon.component({ size: 16, active: true });
+    assert.equal(node.type, Controls.IconCompactOutlineMedium, 'icon must be the stock /compact glyph');
+    assert.equal(node.props.size, 16);
+  }
   const section = registered.find(entry => entry.descriptor.name === 'settings.section');
   assert.equal(section.descriptor.id, 'better-compaction-settings');
   assert.equal(typeof section.descriptor.label(), 'string');
   assert.equal(section.descriptor.order, 15, 'settings nav order drifted from the requested slot');
   const detail = registered.find(entry => entry.descriptor.name === 'plugins.detail.section');
   assert.equal(detail.descriptor.order, 10, 'plugins.detail.section order must stay untouched');
-  return { module, section, resetHooks, Controls };
+  return { module, section, icon, resetHooks, Controls };
 }
 
 function render(section, resetHooks) {
@@ -169,7 +184,10 @@ test('client half registers slots and uses stock Harness Client controls', async
   const expanded = [...nodes, ...nodes
     .filter(node => typeof node?.type === 'function')
     .flatMap(node => flatten(node.type(node.props)))];
-  for (const [name, component] of Object.entries(Controls)) {
+  // The nav glyph is rendered by the shell, not by this page's render tree;
+  // its registration is asserted separately.
+  for (const [name, component] of Object.entries(Controls)
+    .filter(([key]) => key !== 'IconCompactOutlineMedium')) {
     assert.ok(expanded.some(node => node?.type === component), `stock control ${name} is not used`);
   }
   assert.ok(nodes.length > 20);
@@ -185,6 +203,21 @@ test('settings nav order slots the page between Models and Agent presets', async
   assert.ok(stock.every(value => value !== section.descriptor.order), 'order must not tie with a stock section');
   assert.ok(10 < section.descriptor.order && section.descriptor.order < 20,
     'the page must render after Models and before Agent presets');
+});
+
+test('nav icon uses the stock /compact glyph only when primitives exist', async () => {
+  const { icon, Controls } = await buildSection();
+  assert.equal(icon.descriptor.name, 'settings.section.icon');
+  assert.equal(icon.descriptor.id, 'better-compaction-settings');
+  const inactive = icon.component({ size: 16, active: false });
+  const smaller = icon.component({ size: 12, active: true });
+  assert.equal(inactive.type, Controls.IconCompactOutlineMedium);
+  assert.equal(smaller.type, Controls.IconCompactOutlineMedium);
+  assert.equal(inactive.props.size, 16, 'shell-provided size must be forwarded');
+  assert.equal(smaller.props.size, 12);
+  const fallback = await buildSection({}, { noOfficial: true });
+  assert.equal(fallback.icon, undefined, 'no self-drawn glyph on older hosts');
+  assert.ok(fallback.Controls, 'token fallback controls must still be usable');
 });
 
 test('every function component in the render tree renders with its props', async () => {

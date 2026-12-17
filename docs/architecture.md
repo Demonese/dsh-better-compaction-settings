@@ -128,6 +128,8 @@ server/lib/index.js reloadEngines() ──> fiber.update({...raw, ...injected}, 
 
 本页注册 `order: 15`，落在「模型」与「Agent 预设」之间；刻意不与任何官方刻度同值，避免同值时退化为依赖 `entries()` 装配顺序。`plugins.detail.section` 的 `order: 10` 属于插件详情页自己的列表，与设置导航无关。`scripts/check.mjs` 的「settings nav order follows the stock scale」门禁与一条冒烟测试锁定该值。
 
+导航图标走 `settings.section.icon`（`inline: true` 的 list slot）：注册项 `id` 必须等于目标 section id，组件收到 `{ size, active }`，壳层负责按钮与 `aria`、渲染 `<span data-slot>` 包裹。本页注册官方 `IconCompactOutlineMedium`——即官方 `/compact` 命令（`ui-commands/src/client/presentation.ts` 的 `hostFace('compact', ...)`）所用的同一 glyph，仅转发 `size`，`active` 由壳层按钮颜色体现，不自绘 SVG、不注入 CSS。图标组件只在 `loadOfficial()` 拿到官方 primitives 时才存在；旧宿主走 `tokenControls()` 时 `StockIcon` 为 `null`，**不注册**图标，壳层自然回退默认齿轮。「settings nav icon uses the stock /compact glyph」门禁与一条冒烟测试守护该分支。
+
 ### 7. 保存后的热生效
 
 官方后端在构造时执行 `this.config = resolveConfig(config)` 并 `deepFreeze`，运行期没有配置提供者 seam。因此保存成功后，插件对在 `internal/config` 期间识别到的 basic 引擎 fiber 调用：
