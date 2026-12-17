@@ -6,7 +6,34 @@ import assert from 'node:assert/strict';
  * This catches runtime errors that `node --check` cannot see (dictionary scope,
  * hooks, slot registration, render path). `useState` can be overridden by hook
  * index so a test can drive the loaded/staged states without a real renderer.
+ *
+ * The stock Harness Client primitives are stubbed as transparent controls so
+ * the render tree proves the page actually uses them; `noOfficial` exercises
+ * the token-only fallback for older hosts.
  */
+
+const PRIMITIVES = '@deepseek-ai/dsh-client-ui-primitives/client';
+
+/** Transparent stand-ins for the four stock controls used by the page. */
+function officialStub(React) {
+  const h = React.createElement;
+  const Button = ({ children, variant, size, ...rest }) =>
+    h('button', { type: 'button', ...rest }, children);
+  const Input = props => h('input', props);
+  const SettingsValueField = props => h('div', null,
+    h('label', { htmlFor: props.id }, props.label),
+    h('input', {
+      id: props.id, value: props.text, placeholder: props.placeholder, disabled: props.disabled,
+      onChange: event => props.onEdit(event.target.value),
+    }),
+    props.hint ? h('p', null, props.hint) : null);
+  const SettingsForm = ({ children, labels, state, onSave }) => h('div', null,
+    ...(Array.isArray(children) ? children : [children]),
+    h('div', null, h('button', {
+      type: 'button', disabled: !state.dirty || state.invalid || state.saving, onClick: onSave,
+    }, state.saving ? labels.saving : labels.save)));
+  return { Button, Input, SettingsValueField, SettingsForm };
+}
 
 const DESCRIBE = {
   version: 1,
@@ -26,7 +53,7 @@ const DESCRIBE = {
   path: '/tmp/policies.json',
 };
 
-async function loadClient(stateOverrides = {}) {
+async function loadClient(stateOverrides = {}, options = {}) {
   let spec = null;
   const previousWindow = globalThis.window;
   const previousFetch = globalThis.fetch;
@@ -60,11 +87,14 @@ async function loadClient(stateOverrides = {}) {
     await import(`${url.href}?smoke=${Date.now()}`);
     assert.ok(spec, 'module loader was not called');
     assert.equal(spec.id, 'dsh-better-compaction-settings-client');
+    const Controls = officialStub(React);
     const module = spec.factory(name => {
-      assert.equal(name, 'react', 'client half may only require react');
-      return React;
+      if (name === 'react') return React;
+      assert.equal(name, PRIMITIVES, 'client half may only require react or stock client primitives');
+      if (options.noOfficial) throw new Error('stock primitives unavailable');
+      return Controls;
     });
-    return { module, spec, React, resetHooks: () => { hookIndex = 0; } };
+    return { module, spec, React, Controls, resetHooks: () => { hookIndex = 0; } };
   } finally {
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
@@ -79,8 +109,8 @@ const flatten = node => {
     typeof child === 'object' && child !== null ? flatten(child) : [])];
 };
 
-async function buildSection(stateOverrides = {}) {
-  const { module, resetHooks } = await loadClient(stateOverrides);
+async function buildSection(stateOverrides = {}, options = {}) {
+  const { module, resetHooks, Controls } = await loadClient(stateOverrides, options);
   const registrations = [];
   const ctx = {
     locale: {
@@ -112,7 +142,7 @@ async function buildSection(stateOverrides = {}) {
   const section = registered.find(entry => entry.descriptor.name === 'settings.section');
   assert.equal(section.descriptor.id, 'better-compaction-settings');
   assert.equal(typeof section.descriptor.label(), 'string');
-  return { module, section, resetHooks };
+  return { module, section, resetHooks, Controls };
 }
 
 function render(section, resetHooks) {
@@ -122,16 +152,24 @@ function render(section, resetHooks) {
 
 const fieldNodes = nodes => nodes.filter(node => typeof node?.type === 'function' && node.props?.fieldKey);
 
-test('client half registers slots and renders without host packages', async () => {
-  const { module, section, resetHooks } = await buildSection();
+test('client half registers slots and uses stock Harness Client controls', async () => {
+  const { module, section, resetHooks, Controls } = await buildSection();
   assert.deepEqual(module.inject, ['slots', 'locale']);
   assert.equal(typeof module.apply, 'function');
   resetHooks();
   const tree = section.component();
   assert.ok(tree && typeof tree === 'object');
   assert.equal(tree.type, 'div');
-  // The initial render must include the three cards and the toolbar.
-  assert.ok(flatten(tree).length > 20);
+  const nodes = flatten(tree);
+  // Expand the page's own function components once to see the stock field
+  // atom they delegate to (a shallow tree stops at `Field`).
+  const expanded = [...nodes, ...nodes
+    .filter(node => typeof node?.type === 'function')
+    .flatMap(node => flatten(node.type(node.props)))];
+  for (const [name, component] of Object.entries(Controls)) {
+    assert.ok(expanded.some(node => node?.type === component), `stock control ${name} is not used`);
+  }
+  assert.ok(nodes.length > 20);
 });
 
 test('every function component in the render tree renders with its props', async () => {
@@ -302,15 +340,15 @@ test('per-model rows use one grouped selector instead of provider/model inputs',
 });
 
 test('all row fields are always visible and Remove sits at the left of the row footer', async () => {
-  const { section, resetHooks } = await buildSection({ 2: ROW_FORM, 7: CATALOG });
+  const { section, resetHooks, Controls } = await buildSection({ 2: ROW_FORM, 7: CATALOG });
   const nodes = render(section, resetHooks);
-  const buttons = nodes.filter(node => node?.type === 'button');
+  const buttons = nodes.filter(node => node?.type === Controls.Button);
   const labels = buttons.map(node => node.children.filter(child => typeof child === 'string').join(''));
   assert.ok(!labels.includes('高级字段') && !labels.includes('常用字段'), 'visibility toggle must be gone');
   assert.equal(labels.filter(label => label === '删除').length, 1);
   const footer = nodes.find(node => node?.props?.style?.justifyContent === 'flex-start');
   assert.ok(footer, 'row footer missing');
-  assert.equal(footer.children.filter(child => child?.type === 'button')[0].children[0], '删除');
+  assert.equal(footer.children.filter(child => child?.type === Controls.Button)[0].children[0], '删除');
   // One copy in the global defaults plus one in the row: no field is hidden.
   const fields = fieldNodes(nodes);
   for (const key of ['thresholdRatio', 'headroomTokens', 'retainRatio', 'retainTokens',
@@ -352,6 +390,42 @@ test('row custom mode keeps a single text box and preserves saved routes', async
   assert.equal(input.props.placeholder, '选择模型…');
   assert.deepEqual(rendered.filter(node => node?.type === 'optgroup').map(node => node.props.label),
     ['DeepSeek API', '已保存但当前不可用']);
+});
+
+test('stock SettingsForm shell reports available/dirty/invalid state', async () => {
+  const clean = { revision: 0, defaults: {}, rows: [] };
+  const { section, resetHooks, Controls } = await buildSection({ 0: false, 2: clean });
+  const form = render(section, resetHooks).find(node => node?.type === Controls.SettingsForm);
+  assert.ok(form, 'stock SettingsForm not used');
+  assert.deepEqual(form.props.state, {
+    available: true, writable: true, dirty: false, invalid: false, saving: false, failed: false,
+  });
+  assert.equal(form.props.labels.save, '保存');
+  assert.equal(typeof form.props.onSave, 'function');
+  assert.equal(typeof form.props.onDiscard, 'function');
+
+  const invalid = { revision: 0, defaults: { thresholdRatio: '2' }, rows: [] };
+  const bad = await buildSection({ 0: false, 2: invalid });
+  const badForm = render(bad.section, bad.resetHooks).find(node => node?.type === bad.Controls.SettingsForm);
+  assert.equal(badForm.props.state.invalid, true, 'invalid draft must disable the stock save button');
+  assert.equal(badForm.props.state.dirty, true, 'staged edits must enable the stock save button');
+});
+
+test('older hosts without stock primitives fall back to token-only controls', async () => {
+  const { module, section, resetHooks, Controls } = await buildSection({}, { noOfficial: true });
+  const nodes = render(section, resetHooks);
+  assert.ok(nodes.length > 20, 'fallback render must not white-screen');
+  assert.ok(!nodes.some(node => node?.type === Controls.SettingsForm), 'stock controls must not be used');
+  assert.equal(fieldNodes(nodes).length, 8, 'all fields stay visible in fallback mode');
+  const styleText = JSON.stringify(nodes.map(node => node?.props?.style ?? null));
+  assert.ok(styleText.includes('--dsw-alias-settings-card-stroke'), 'card stroke must be an official token');
+  assert.ok(styleText.includes('--dsw-radius-xl'), 'card radius must be an official token');
+  // Expand one fallback field: its input must use the official control tokens.
+  const inner = flatten(fieldNodes(nodes)[0].type(fieldNodes(nodes)[0].props));
+  const valueField = inner.find(node => typeof node?.type === 'function');
+  const rendered = flatten(valueField.type(valueField.props));
+  assert.ok(rendered.some(node => String(node?.props?.style?.border ?? '').includes('--dsw-alias-border-l4')));
+  assert.deepEqual(module.inject, ['slots', 'locale']);
 });
 
 test('pure route/catalog helpers keep the wire format exact', async () => {

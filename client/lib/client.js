@@ -1,6 +1,17 @@
 /**
  * Client half: a `settings.section` page for per-model compaction policies.
  *
+ * Style contract (in priority order):
+ * 1. Stock Harness Client controls from `@deepseek-ai/dsh-client-ui-primitives/client`
+ *    (`SettingsForm`, `SettingsValueField`, `Button`, `Input`) own every control
+ *    that exists in the official primitives package.
+ * 2. Where no stock control is exported (grouped `<select>`, page shell and
+ *    cards), the official `--dsw-*` style tokens are used, mirroring the exact
+ *    values of `GeneralSection.module.css`, `fields.module.css` and
+ *    `ConfigField.module.css`.
+ * 3. Only layout-only flex/gap rules are authored here; no colors, radii or
+ *    hardcoded control sizes.
+ *
  * Contract notes:
  * - This is a separate client plugin. Its package declares Harness Client
  *   package-name dependencies through `dsh.client.inject` and a peer
@@ -37,17 +48,22 @@ window.__ModuleLoader__.load({
       maxOverflowRetries: 1,
     });
 
+    // Official style tokens only. The theme service resolves these in both the
+    // light and dark palettes; no palette-specific values live in this bundle.
     const TOKENS = {
-      textPrimary: 'var(--dsw-alias-label-primary, inherit)',
-      textSecondary: 'var(--dsw-alias-label-secondary, rgba(127,127,127,0.85))',
-      error: 'var(--dsw-alias-state-error-primary, #c0392b)',
-      success: 'var(--dsw-alias-state-success-primary, #1e8449)',
-      accent: 'var(--dsw-alias-state-business-primary, var(--dsw-alias-button-info-fill, #2f6fed))',
-      primaryBg: 'var(--dsw-alias-button-info-fill, var(--dsw-alias-state-business-primary, #2f6fed))',
-      primaryFg: 'var(--dsw-alias-label-primary-foreground, #ffffff)',
-      surface: 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,0.08))',
-      secondaryBg: 'var(--dsw-alias-bg-layer-2, transparent)',
-      border: 'var(--dsw-alias-border-l1, rgba(127,127,127,0.2))',
+      textPrimary: 'var(--dsw-alias-label-primary)',
+      textSecondary: 'var(--dsw-alias-label-secondary)',
+      textTertiary: 'var(--dsw-alias-label-tertiary)',
+      error: 'var(--dsw-alias-state-error-primary)',
+      success: 'var(--dsw-alias-state-success-primary)',
+      cardFill: 'var(--dsw-alias-settings-card-fill)',
+      cardStroke: 'var(--dsw-alias-settings-card-stroke)',
+      controlFill: 'var(--dsw-alias-bg-layer-3)',
+      controlStroke: 'var(--dsw-alias-border-l4)',
+      divider: 'var(--dsw-alias-border-l2)',
+      radiusMd: 'var(--dsw-radius-md)',
+      radiusXl: 'var(--dsw-radius-xl)',
+      accent: 'var(--dsw-alias-state-business-primary)',
     };
 
     const dictionaries = {
@@ -57,6 +73,9 @@ window.__ModuleLoader__.load({
         intro: '按 provider/model 精确覆盖压缩策略，配置保存在插件自有文件中，不改写任何 preset 或 patch 配置。',
         loading: '读取当前配置…',
         loadError: '读取配置失败：',
+        unavailable: '配置暂不可用，请稍后重试。',
+        readOnly: '当前配置只读。',
+        saveFailed: '保存失败，请查看下方提示。',
         reload: '重新加载（放弃未保存修改）',
         save: '保存',
         saving: '保存中…',
@@ -64,6 +83,9 @@ window.__ModuleLoader__.load({
         savedNoEngine: '已保存，但未检测到运行中的官方压缩引擎；重启 DSH 后生效。',
         conflict: '配置已被其它窗口修改，请点击「重新加载」后再试。',
         saveError: '保存失败：',
+        overridden: '已覆盖',
+        reset: '重置',
+        invalidField: '取值无效',
         globalDefaults: '全局默认策略',
         globalDefaultsHint: '留空时输入框里的灰色文字就是该字段实际生效的默认值，无需记忆。',
         modelPolicies: '按模型覆盖',
@@ -117,6 +139,9 @@ window.__ModuleLoader__.load({
         intro: 'Override compaction policy per exact provider/model. Settings live in the plugin-owned file; no preset or patch config is rewritten.',
         loading: 'Loading configuration…',
         loadError: 'Failed to load configuration: ',
+        unavailable: 'Settings are unavailable. Please try again.',
+        readOnly: 'This configuration is read-only.',
+        saveFailed: 'Save failed; see the message below.',
         reload: 'Reload (discard unsaved changes)',
         save: 'Save',
         saving: 'Saving…',
@@ -124,6 +149,9 @@ window.__ModuleLoader__.load({
         savedNoEngine: 'Saved, but no running stock engine was detected; restart DSH to apply.',
         conflict: 'Configuration changed elsewhere. Click Reload and try again.',
         saveError: 'Save failed: ',
+        overridden: 'Overridden',
+        reset: 'Reset',
+        invalidField: 'Invalid value',
         globalDefaults: 'Global defaults',
         globalDefaultsHint: 'Grey placeholder text shows the value that actually applies when a field is empty.',
         modelPolicies: 'Per-model overrides',
@@ -185,44 +213,132 @@ window.__ModuleLoader__.load({
     // UI-only staged state, never sent over the wire (fieldsToWire whitelists).
     const UI_KEYS = Object.freeze(['summarizationMode', 'summarizationText']);
 
+    /**
+     * Token-only layout mirrors of the official CSS modules. The host's
+     * `.options` outlet already pads the page, so no extra padding/max-width.
+     * Values come from GeneralSection.module.css, fields.module.css and
+     * ConfigField.module.css; only flex/gap geometry is authored here.
+     */
     const styles = {
-      page: { padding: '20px 24px', color: TOKENS.textPrimary, fontFamily: 'inherit', maxWidth: '900px' },
-      h1: { fontSize: '18px', fontWeight: '500', margin: '0 0 6px' },
-      p: { fontSize: '13px', color: TOKENS.textSecondary, lineHeight: 1.6, margin: '0 0 16px' },
-      card: { border: `1px solid ${TOKENS.border}`, borderRadius: '10px', padding: '16px', marginBottom: '16px', background: TOKENS.surface },
-      cardTitle: { fontSize: '14px', fontWeight: '500', margin: '0 0 4px' },
-      hint: { fontSize: '12px', color: TOKENS.textSecondary, lineHeight: 1.5, margin: '0 0 12px' },
-      grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px 16px' },
-      label: { display: 'block', fontSize: '12px', marginBottom: '4px' },
-      fieldHint: { display: 'block', fontSize: '11px', color: TOKENS.textSecondary, marginTop: '3px' },
-      input: {
-        width: '100%', boxSizing: 'border-box', padding: '6px 8px', fontSize: '13px',
-        border: `1px solid ${TOKENS.border}`, borderRadius: '6px',
-        background: 'transparent', color: TOKENS.textPrimary,
+      page: {
+        display: 'flex', flexDirection: 'column', gap: '28px', width: '100%',
+        minWidth: 0, padding: '8px 0', color: TOKENS.textPrimary,
       },
-      // Matches the host's "default model" selector: a filled, clickable select
-      // with a chevron rather than a bare text field.
-      select: {
-        width: '100%', boxSizing: 'border-box', padding: '6px 8px', fontSize: '13px',
-        border: `1px solid ${TOKENS.border}`, borderRadius: '6px',
-        background: TOKENS.surface, color: TOKENS.textPrimary, cursor: 'pointer',
-        fontFamily: 'inherit',
+      title: { margin: '0', fontSize: '18px', lineHeight: '28px', fontWeight: '500' },
+      intro: { margin: '4px 0 0', fontSize: '12px', lineHeight: 1.6, color: TOKENS.textSecondary },
+      formGroups: { display: 'flex', flexDirection: 'column', gap: '28px', minWidth: 0 },
+      group: { display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 },
+      groupTitle: { margin: 0, fontSize: '13px', lineHeight: '22px', fontWeight: '500', color: TOKENS.textPrimary },
+      card: {
+        minWidth: 0, padding: '0 16px', border: `0.5px solid ${TOKENS.cardStroke}`,
+        borderRadius: TOKENS.radiusXl, background: TOKENS.cardFill,
       },
-      button: {
-        padding: '7px 14px', fontSize: '13px', border: `1px solid ${TOKENS.border}`,
-        borderRadius: '6px', background: TOKENS.secondaryBg, color: TOKENS.textPrimary, cursor: 'pointer',
+      cardHint: { margin: 0, padding: '12px 0 0', fontSize: '12px', lineHeight: 1.5, color: TOKENS.textTertiary },
+      field: { display: 'flex', flexDirection: 'column', gap: '6px', padding: '12px 0' },
+      fieldHead: { display: 'flex', alignItems: 'center', gap: '8px' },
+      fieldLabel: { flex: 1, minWidth: 0, fontSize: '13px', fontWeight: '500', lineHeight: 1.5, color: TOKENS.textPrimary },
+      fieldHint: { margin: 0, fontSize: '12px', lineHeight: 1.5, color: TOKENS.textTertiary },
+      // Mirrors the official `.input` rule (fields.module.css / ConfigField.module.css).
+      control: {
+        boxSizing: 'border-box', width: '100%', height: '34px', padding: '0 12px',
+        border: `0.5px solid ${TOKENS.controlStroke}`, borderRadius: TOKENS.radiusMd,
+        background: TOKENS.controlFill, color: TOKENS.textPrimary,
+        font: 'inherit', fontSize: '13px', lineHeight: 1.5,
       },
-      primary: {
-        padding: '7px 18px', fontSize: '13px', border: 'none', borderRadius: '6px',
-        background: TOKENS.primaryBg, color: TOKENS.primaryFg, cursor: 'pointer',
+      select: { cursor: 'pointer' },
+      customInput: { marginTop: '6px' },
+      row: {
+        border: `0.5px solid ${TOKENS.cardStroke}`, borderRadius: TOKENS.radiusMd,
+        padding: '0 12px', margin: '12px 0',
       },
-      row: { border: `1px solid ${TOKENS.border}`, borderRadius: '8px', padding: '12px', marginBottom: '10px' },
       rowHead: { display: 'flex', gap: '10px', alignItems: 'flex-end', flexWrap: 'wrap' },
-      rowFooter: { display: 'flex', justifyContent: 'flex-start', marginTop: '12px' },
-      toolbar: { display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', marginTop: '8px' },
-      status: { fontSize: '12px', marginTop: '10px', lineHeight: 1.5 },
-      meta: { fontSize: '11px', color: TOKENS.textSecondary, marginTop: '12px', wordBreak: 'break-all' },
+      rowFooter: { display: 'flex', justifyContent: 'flex-start', padding: '8px 0 12px' },
+      toolbar: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', padding: '12px 0 0' },
+      previewGrid: { display: 'flex', gap: '12px', flexWrap: 'wrap' },
+      previewCell: { display: 'flex', flexDirection: 'column', gap: '6px', flex: '1 1 160px', minWidth: 0 },
+      status: { fontSize: '12px', lineHeight: 1.5, padding: '8px 0 0' },
+      meta: { fontSize: '12px', color: TOKENS.textTertiary, padding: '8px 0 0', wordBreak: 'break-all' },
     };
+
+    /**
+     * Stock Harness Client controls. The primitives package is an `immediately`
+     * tier PLATFORM_MODULE, so its `/client` entry is materialized before this
+     * bundle and `require` resolves synchronously. The token-only fallbacks are
+     * never used on a stock host; they keep older hosts from white-screening.
+     */
+    function loadOfficial() {
+      // The module table keys `immediately` rows by package name, while the
+      // published exports map also accepts the documented `/client` subpath.
+      // Prefer the subpath, then the bare package id, and record which one won
+      // so a host integration check can prove stock controls are in use.
+      const specs = [
+        '@deepseek-ai/dsh-client-ui-primitives/client',
+        '@deepseek-ai/dsh-client-ui-primitives',
+      ];
+      const reasons = [];
+      // `Button` and `Input` are React forwardRef objects, not plain functions;
+      // a `typeof === 'function'` probe would wrongly reject a stock host.
+      const isComponent = value => value !== null
+        && (typeof value === 'function' || typeof value === 'object');
+      for (const spec of specs) {
+        try {
+          const primitives = require(spec);
+          if (primitives && isComponent(primitives.SettingsForm)
+            && isComponent(primitives.SettingsValueField)
+            && isComponent(primitives.Button) && isComponent(primitives.Input)) {
+            try { globalThis.__BCS_STYLE_SOURCE__ = `stock:${spec}`; } catch { /* diagnostic only */ }
+            return primitives;
+          }
+          reasons.push(`${spec}: stock exports missing [${Object.keys(primitives ?? {}).slice(0, 12).join(',')}]`);
+        } catch (error) {
+          reasons.push(`${spec}: ${error?.message ?? error}`);
+        }
+      }
+      try { globalThis.__BCS_STYLE_SOURCE__ = `token:${reasons.join(' | ')}`; } catch { /* diagnostic only */ }
+      console.warn('[better-compaction-settings] stock primitives unavailable:', reasons.join(' | '));
+      return tokenControls();
+    }
+
+    /** Token-only stand-ins for the four stock controls, used only on older hosts. */
+    function tokenControls() {
+      const button = ({ children, onClick, disabled }) => h('button', {
+        type: 'button',
+        style: {
+          border: `0.5px solid ${TOKENS.controlStroke}`, borderRadius: TOKENS.radiusMd,
+          background: 'transparent', color: TOKENS.textPrimary, font: 'inherit',
+          fontSize: '13px', padding: '0 12px', height: '28px', cursor: 'pointer',
+        },
+        onClick, disabled,
+      }, children);
+      const input = ({ value, placeholder, onChange, inputMode }) => h('input', {
+        style: styles.control, value, placeholder, inputMode,
+        onChange: event => onChange?.(event.target.value),
+      });
+      const valueField = (props) => h('div', { style: styles.field },
+        h('div', { style: styles.fieldHead },
+          h('label', { style: styles.fieldLabel, htmlFor: props.id }, props.label),
+          props.overridden ? h('button', { type: 'button', onClick: props.onReset }, props.resetLabel) : null),
+        h('input', {
+          id: props.id, style: styles.control, value: props.text, placeholder: props.placeholder,
+          disabled: props.disabled, onChange: event => props.onEdit(event.target.value),
+        }),
+        props.hint ? h('p', { style: styles.fieldHint }, props.hint) : null);
+      const form = ({ children, labels, state, onSave }) => h('div', null,
+        ...(Array.isArray(children) ? children : [children]),
+        h('div', { style: styles.toolbar },
+          h('button', {
+            type: 'button', disabled: !state.dirty || state.invalid || state.saving,
+            onClick: onSave,
+            style: {
+              border: 'none', borderRadius: TOKENS.radiusMd, padding: '5px 14px',
+              background: TOKENS.textPrimary, color: TOKENS.cardFill,
+              font: 'inherit', fontSize: '13px', cursor: 'pointer',
+            },
+          }, state.saving ? labels.saving : labels.save)));
+      return { Button: button, Input: input, SettingsValueField: valueField, SettingsForm: form };
+    }
+
+    const Controls = loadOfficial();
 
     function formatTemplate(template, vars) {
       let text = String(template ?? '');
@@ -283,6 +399,18 @@ window.__ModuleLoader__.load({
       return out;
     }
 
+    /** One field's draft validity; shared by the stock invalid state and save. */
+    function invalidValue(key, fields) {
+      const raw = String(fields?.[key] ?? '').trim();
+      if (raw === '') return false;
+      const value = Number(raw);
+      if (RATIO_FIELDS.includes(key)) return !Number.isFinite(value) || value <= 0 || value > 1;
+      if (NUMERIC_FIELDS.includes(key)) {
+        return !Number.isInteger(value) || value < 0 || (key === 'maxTokens' && value <= 0);
+      }
+      return false;
+    }
+
     function validateStaged(form, t) {
       const seen = new Set();
       for (const row of form.rows) {
@@ -295,18 +423,10 @@ window.__ModuleLoader__.load({
       }
       const check = (fields) => {
         for (const key of RATIO_FIELDS) {
-          const raw = String(fields[key] ?? '').trim();
-          if (raw === '') continue;
-          const value = Number(raw);
-          if (!Number.isFinite(value) || value <= 0 || value > 1) return `${key}: ${t('badRatio')}`;
+          if (invalidValue(key, fields)) return `${key}: ${t('badRatio')}`;
         }
         for (const key of NUMERIC_FIELDS) {
-          const raw = String(fields[key] ?? '').trim();
-          if (raw === '') continue;
-          const value = Number(raw);
-          if (!Number.isInteger(value) || value < 0 || (key === 'maxTokens' && value <= 0)) {
-            return `${key}: ${t('badNumber')}`;
-          }
+          if (invalidValue(key, fields)) return `${key}: ${t('badNumber')}`;
         }
         const provider = String(fields.summarizationProvider ?? '').trim();
         const model = String(fields.summarizationModel ?? '').trim();
@@ -416,12 +536,11 @@ window.__ModuleLoader__.load({
      * global summarization target and each per-model override row; `emptyLabel`
      * carries the context-specific meaning (inherit / choose a model).
      *
-     * Options: the empty option, adapter-owned provider groups, any saved-but-
-     * gone route, and "Custom" as a fallback when no catalog is available.
-     * The custom text box is the ONLY input; `mode`/`text` are UI-only staged
-     * state so typing partial `provider/model` text never snaps back to empty.
+     * No stock select atom is exported by the primitives package, so the
+     * surrounding field chrome mirrors `fields.module.css` with official
+     * tokens; the custom text box mirrors the same `.input` rule.
      */
-    function RouteSelect({ route, onChange, t, catalog, emptyLabel, label, hint, customHint, statusHint }) {
+    function RouteSelect({ route, onChange, t, catalog, emptyLabel, label, hint, customHint, statusHint, idPrefix, divider, disabled }) {
       const groups = Array.isArray(catalog?.groups) ? catalog.groups : [];
       const known = new Set();
       for (const group of groups) {
@@ -433,6 +552,7 @@ window.__ModuleLoader__.load({
         ? route.text
         : (route.provider !== '' && route.model !== '' ? `${route.provider}/${route.model}` : '');
       const isInherit = !isCustom && isInheritPair(route);
+      const selectId = `${idPrefix}-route`;
       const options = [
         h('option', { key: 'empty', value: '' }, emptyLabel),
         ...groups.map(group => h('optgroup', { key: `group:${group.id}`, label: group.name },
@@ -450,11 +570,17 @@ window.__ModuleLoader__.load({
           : null,
         h('option', { key: 'custom', value: 'custom' }, t('customOption')),
       ];
-      return h('div', null,
-        h('label', { style: styles.label }, label),
+      return h('div', {
+        style: divider ? { ...styles.field, borderTop: `0.5px solid ${TOKENS.divider}` } : styles.field,
+      },
+        h('div', { style: styles.fieldHead },
+          h('label', { style: styles.fieldLabel, htmlFor: selectId }, label),
+        ),
         h('select', {
-          style: styles.select,
+          id: selectId,
+          style: { ...styles.control, ...styles.select },
           value: isCustom ? 'custom' : (isInherit ? '' : key),
+          disabled,
           onChange: (event) => {
             const value = event.target.value;
             if (value === '') onChange({ provider: '', model: '', mode: '', text: '' });
@@ -469,9 +595,10 @@ window.__ModuleLoader__.load({
         }, options),
         isCustom
           ? h('input', {
-            style: { ...styles.input, marginTop: '6px' },
+            style: { ...styles.control, ...styles.customInput },
             value: customText,
             placeholder: emptyLabel,
+            disabled,
             onChange: (event) => {
               const text = event.target.value;
               const parsed = parseCustomRoute(text);
@@ -479,27 +606,34 @@ window.__ModuleLoader__.load({
             },
           })
           : null,
-        h('span', { style: styles.fieldHint }, isCustom ? customHint : hint),
+        h('p', { style: styles.fieldHint }, isCustom ? customHint : hint),
         statusHint && !isCustom
-          ? h('span', { style: styles.fieldHint }, statusHint)
+          ? h('p', { style: styles.fieldHint }, statusHint)
           : null,
       );
     }
 
-    function Field({ fieldKey, value, onChange, fieldMeta, placeholder }) {
+    /** One scalar field, rendered by the stock `SettingsValueField` control. */
+    function Field({ fieldKey, value, onChange, fieldMeta, placeholder, t, idPrefix, disabled }) {
       const meta = fieldMeta(fieldKey) ?? {};
       const label = meta.label ?? fieldKey;
       const hint = meta.hint ?? '';
-      return h('div', null,
-        h('label', { style: styles.label }, label),
-        h('input', {
-          style: styles.input,
-          value,
-          placeholder,
-          onChange: event => onChange(event.target.value),
-        }),
-        hint ? h('span', { style: styles.fieldHint }, hint) : null,
-      );
+      return h(Controls.SettingsValueField, {
+        id: `${idPrefix}-${fieldKey}`,
+        label,
+        hint,
+        text: value,
+        overridden: String(value ?? '').trim() !== '',
+        invalid: invalidValue(fieldKey, { [fieldKey]: value }),
+        overriddenLabel: t('overridden'),
+        resetLabel: t('reset'),
+        invalidLabel: t('invalidField'),
+        disabled: Boolean(disabled),
+        placeholder,
+        numeric: NUMERIC_FIELDS.includes(fieldKey),
+        onEdit: onChange,
+        onReset: () => onChange(''),
+      });
     }
 
     function apply(ctx) {
@@ -530,7 +664,9 @@ window.__ModuleLoader__.load({
         const [describe, setDescribe] = React.useState(null);
         const [status, setStatus] = React.useState(null);
         const [preview, setPreview] = React.useState(null);
-        const [previewForm, setPreviewForm] = React.useState({ contextWindow: '65536', reservedOutput: '0', target: '' });
+        // A window larger than the stock 65536 headroom leaves a pressure
+        // budget, so the first Compute shows a result instead of an error.
+        const [previewForm, setPreviewForm] = React.useState({ contextWindow: '131072', reservedOutput: '0', target: '' });
         // Kept last so the hook order used by offline render tests stays stable.
         const [catalog, setCatalog] = React.useState({ groups: [], status: 'idle', error: null });
 
@@ -699,23 +835,29 @@ window.__ModuleLoader__.load({
           ? formatTemplate(t('inheritedValue'), { value: `${globalRoute.provider}/${globalRoute.model}` })
           : t('summarizationInherit');
 
-        const renderFields = (fields, onChange, onRouteChange, keys, placeholderOf, inheritLabel) => h('div', { style: styles.grid },
+        const renderFields = (fields, onChange, onRouteChange, keys, placeholderOf, inheritLabel, idPrefix, disabled) => h('div', null,
           keys.filter(key => !SUMMARIZATION_KEYS.includes(key)).map(key => h(Field, {
             key,
             fieldKey: key,
+            idPrefix,
             value: fields[key] ?? '',
             onChange: value => onChange(key, value),
             fieldMeta,
             placeholder: placeholderOf(key),
+            t,
+            disabled,
           })),
           keys.some(key => SUMMARIZATION_KEYS.includes(key))
             ? h(RouteSelect, {
               key: 'summarizationRoute',
               fieldKey: 'summarizationRoute',
+              idPrefix: `${idPrefix}-summarization`,
+              divider: true,
               route: summarizationRoute(fields),
               onChange: onRouteChange,
               t,
               catalog,
+              disabled,
               emptyLabel: inheritLabel,
               label: t('summarizationModel'),
               hint: t('summarizationModelHint'),
@@ -725,15 +867,24 @@ window.__ModuleLoader__.load({
             : null,
         );
 
+        const group = (title, hint, children) => h('div', { style: styles.group },
+          h('h3', { style: styles.groupTitle }, title),
+          h('div', { style: styles.card },
+            hint ? h('p', { style: styles.cardHint }, hint) : null,
+            ...children),
+        );
+
         const renderRow = row => h('div', { key: row.key, style: styles.row },
           h('div', { style: styles.rowHead },
             h('div', { style: { minWidth: '260px', flex: 2 } },
               h(RouteSelect, {
                 fieldKey: 'modelRoute',
+                idPrefix: row.key,
                 route: rowRoute(row),
                 onChange: route => setRowModelRoute(row.key, route),
                 t,
                 catalog,
+                disabled: saving,
                 emptyLabel: t('selectModel'),
                 label: t('modelRoute'),
                 hint: t('modelRouteHint'),
@@ -742,77 +893,103 @@ window.__ModuleLoader__.load({
               }),
             ),
           ),
-          h('div', { style: { marginTop: '10px' } },
-            renderFields(row.fields,
-              (key, value) => setRowField(row.key, key, value),
-              route => setRowSummarizationRoute(row.key, route),
-              ALL_FIELDS, inheritedPlaceholder, rowInheritLabel)),
+          renderFields(row.fields,
+            (key, value) => setRowField(row.key, key, value),
+            route => setRowSummarizationRoute(row.key, route),
+            ALL_FIELDS, inheritedPlaceholder, rowInheritLabel, row.key, saving),
           h('div', { style: styles.rowFooter },
-            h('button', { style: styles.button, onClick: () => removeRow(row.key) }, t('removeRow')),
+            h(Controls.Button, { variant: 'ghost', size: 'sm', onClick: () => removeRow(row.key) }, t('removeRow')),
           ),
         );
 
+        // `SettingsFormShell` for the stock form chrome: the footer's save
+        // button disables itself until a staged edit exists and stays disabled
+        // while invalid or in flight. Error detail belongs to our status line,
+        // so `failed` stays false to avoid repeating the same message twice.
+        const savedWire = describe === null ? null : JSON.stringify(wireOf(formFrom(describe)));
+        const shell = {
+          available: !loading && describe !== null,
+          writable: true,
+          dirty: describe !== null && JSON.stringify(wireOf(form)) !== savedWire,
+          invalid: validateStaged(form, t) !== null,
+          saving,
+          failed: false,
+        };
+        const formLabels = {
+          unavailable: loading ? t('loading') : t('unavailable'),
+          readOnly: t('readOnly'),
+          saveFailed: t('saveFailed'),
+          save: t('save'),
+          saving: t('saving'),
+        };
+
         return h('div', { style: styles.page },
-          h('h1', { style: styles.h1 }, t('title')),
-          h('p', { style: styles.p }, t('intro')),
-          loading ? h('p', { style: styles.p }, t('loading')) : null,
-          h('div', { style: styles.card },
-            h('div', { style: styles.cardTitle }, t('globalDefaults')),
-            h('p', { style: styles.hint }, t('globalDefaultsHint')),
-            renderFields(form.defaults, setDefaultField, setDefaultRoute, ALL_FIELDS, upstreamPlaceholder, t('summarizationInherit')),
+          h('div', null,
+            h('h2', { style: styles.title }, t('title')),
+            h('p', { style: styles.intro }, t('intro')),
           ),
-          h('div', { style: styles.card },
-            h('div', { style: styles.cardTitle }, t('modelPolicies')),
-            h('p', { style: styles.hint }, t('modelPoliciesHint')),
-            form.rows.length === 0 ? h('p', { style: styles.hint }, t('noRows')) : null,
-            form.rows.map(renderRow),
-            h('div', { style: styles.toolbar },
-              h('button', { style: styles.button, onClick: addRow }, t('addRow')),
-            ),
-          ),
-          h('div', { style: styles.card },
-            h('div', { style: styles.cardTitle }, t('previewTitle')),
-            h('p', { style: styles.hint }, t('previewHint')),
-            h('div', { style: styles.grid },
-              h('div', null,
-                h('label', { style: styles.label }, t('contextWindow')),
-                h('input', {
-                  style: styles.input,
-                  value: previewForm.contextWindow,
-                  onChange: event => setPreviewForm(current => ({ ...current, contextWindow: event.target.value })),
-                }),
-              ),
-              h('div', null,
-                h('label', { style: styles.label }, t('reservedOutput')),
-                h('input', {
-                  style: styles.input,
-                  value: previewForm.reservedOutput,
-                  onChange: event => setPreviewForm(current => ({ ...current, reservedOutput: event.target.value })),
-                }),
-              ),
-              h('div', null,
-                h('label', { style: styles.label }, t('previewTarget')),
-                h('select', {
-                  style: styles.select,
-                  value: previewForm.target,
-                  onChange: event => setPreviewForm(current => ({ ...current, target: event.target.value })),
-                },
-                  h('option', { value: '' }, t('globalTarget')),
-                  form.rows.map(row => h('option', { key: row.key, value: row.key },
-                    `${row.provider || '?'}/${row.model || '?'}`)),
+          h(Controls.SettingsForm, {
+            labels: formLabels,
+            state: shell,
+            onSave: save,
+            // Staged edits live in this component's state, so unmounting the
+            // page already discards them; no extra RPC on the way out.
+            onDiscard: () => {},
+          },
+            h('div', { style: styles.formGroups },
+              group(t('globalDefaults'), t('globalDefaultsHint'), [
+                renderFields(form.defaults, setDefaultField, setDefaultRoute,
+                  ALL_FIELDS, upstreamPlaceholder, t('summarizationInherit'), 'global', saving),
+              ]),
+              group(t('modelPolicies'), t('modelPoliciesHint'), [
+                form.rows.length === 0 ? h('p', { style: styles.cardHint }, t('noRows')) : null,
+                ...form.rows.map(renderRow),
+                h('div', { style: styles.toolbar },
+                  h(Controls.Button, { variant: 'outline', size: 'sm', onClick: addRow }, t('addRow')),
                 ),
-              ),
+              ]),
+              group(t('previewTitle'), t('previewHint'), [
+                h('div', { style: styles.previewGrid },
+                  h('div', { style: styles.previewCell },
+                    h('label', { style: styles.fieldLabel }, t('contextWindow')),
+                    h(Controls.Input, {
+                      value: previewForm.contextWindow,
+                      inputMode: 'numeric',
+                      onChange: event => setPreviewForm(current => ({ ...current, contextWindow: event.target.value })),
+                    }),
+                  ),
+                  h('div', { style: styles.previewCell },
+                    h('label', { style: styles.fieldLabel }, t('reservedOutput')),
+                    h(Controls.Input, {
+                      value: previewForm.reservedOutput,
+                      inputMode: 'numeric',
+                      onChange: event => setPreviewForm(current => ({ ...current, reservedOutput: event.target.value })),
+                    }),
+                  ),
+                  h('div', { style: styles.previewCell },
+                    h('label', { style: styles.fieldLabel }, t('previewTarget')),
+                    h('select', {
+                      style: { ...styles.control, ...styles.select },
+                      value: previewForm.target,
+                      onChange: event => setPreviewForm(current => ({ ...current, target: event.target.value })),
+                    },
+                      h('option', { value: '' }, t('globalTarget')),
+                      form.rows.map(row => h('option', { key: row.key, value: row.key },
+                        `${row.provider || '?'}/${row.model || '?'}`)),
+                    ),
+                  ),
+                ),
+                h('div', { style: styles.toolbar },
+                  h(Controls.Button, { variant: 'outline', size: 'sm', onClick: runPreview }, t('runPreview')),
+                  preview ? h('span', {
+                    style: { ...styles.status, padding: 0, color: preview.kind === 'error' ? TOKENS.error : TOKENS.success },
+                  }, preview.text) : null,
+                ),
+              ]),
             ),
             h('div', { style: styles.toolbar },
-              h('button', { style: styles.button, onClick: runPreview }, t('runPreview')),
-              preview ? h('span', {
-                style: { ...styles.status, marginTop: 0, color: preview.kind === 'error' ? TOKENS.error : TOKENS.success },
-              }, preview.text) : null,
+              h(Controls.Button, { variant: 'outline', size: 'sm', onClick: load }, t('reload')),
             ),
-          ),
-          h('div', { style: styles.toolbar },
-            h('button', { style: styles.primary, onClick: save, disabled: saving || loading }, saving ? t('saving') : t('save')),
-            h('button', { style: styles.button, onClick: load }, t('reload')),
           ),
           status ? h('div', {
             style: { ...styles.status, color: status.kind === 'error' ? TOKENS.error : TOKENS.success },

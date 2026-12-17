@@ -141,6 +141,24 @@ npm run verify:host -- \
 
 浏览器复验使用临时策略文件副本，`/home/ubuntu/.dsh/storages/.../policies.json` 未被改动。
 
+## 官方控件与 style token 改造的复验（0.2.1）
+
+用户重启 DSH 实例与 Firefox MCP、卸载旧插件后，把 `dist/` 里两个 `0.2.1` tgz 通过 `dsh plugin --profile web add <tgz>` 装回真实实例（30800），刷新浏览器拿新 boot manifest，再用 Firefox MCP 打开 **Settings → Compaction policy**：
+
+| 检查 | 结果 |
+| --- | --- |
+| boot entry | `plugins/??dsh-better-compaction-settings-client/client.js&rev=288c69e98d1d`，`inject` 与 `client/package.json` 声明一致 |
+| 官方控件生效 | `window.__BCS_STYLE_SOURCE__ === 'stock:@deepseek-ai/dsh-client-ui-primitives/client'`；DOM 中出现官方 CSS Module 类 `WRXsua_form` / `WRXsua_footer`、`aml69W_field` / `aml69W_input` / `aml69W_hint` / `aml69W_reset`、`MLzEtG_tag`、`D8qCfW_button ...`、`Jva7sa_wrap` / `Jva7sa_input` |
+| 官方 form shell | 初始 `Save` 禁用；改一个字段后启用；点 `Reload` 放弃暂存后重新禁用；页面卸载不额外发 RPC |
+| 官方字段语义 | 已保存的 `thresholdRatio: 0.42` 显示 `Overridden` 徽章与 `Reset`；空字段 placeholder 显示 `default 0.8` 等实际默认值 |
+| 官方 token 响应 | 在 `body` 上临时覆盖 `--dsw-alias-settings-card-fill`，卡片背景由白变 `rgb(60,60,60)`，恢复变量后回到白色，证明卡片走官方 token 而非硬编码颜色 |
+| 预算预览 | 默认窗口改为 `131072` 后，首次 `Compute` 即得 `Threshold 55050 tok · verbatim tail 20971 tok · message budget 131072 tok`（原 65536 会撞官方 headroom 报错） |
+| 按模型覆盖行 | 点 `Add override` 后行内 7 个官方字段 + 2 个分组下拉（`Target model` / `Summary model`）直显，`Remove` 位于 `justify-content:flex-start` 的行底部 |
+| 控制台 | 交互全程 `console.error` 捕获为空，无白屏、无 React 警告 |
+| 落盘配置 | 全程未点 Save，`describe` 仍为 `revision: 1`、`thresholdRatio: 0.42`，`policies.json` 未被改动 |
+
+排查记录：第一版探针用 `typeof Button === 'function'` 判定官方控件，真机上 `Button` / `Input` 是 `React.forwardRef` 对象（`typeof` 为 object），导致误判并回退到 token 控件。改为 `isComponent()`（接受 function 或 object）后 `__BCS_STYLE_SOURCE__` 变成 `stock:...`，官方 CSS Module 类出现。
+
 ## 未覆盖的部分
 
 - 没有在真实 provider 上触发一次完整的压缩事务（需要长会话与真实计费/上下文窗口）。已验证的是「策略确实进入 `BasicCompactionEngine` 的构造配置」这一决定性前提，以及宿主能正常用 mock LLM 完成一次 agent 任务。

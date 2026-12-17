@@ -2,6 +2,27 @@
 
 本文件记录用户可见的变更。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.2.1] - 2026-12-17
+
+### 改进
+
+- 按「官方控件 → 官方 style token → 自定义样式」的优先级重做设置页样式，与官方设置页对齐：
+  - **官方控件**：通过 `require('@deepseek-ai/dsh-client-ui-primitives/client')` 取用 `SettingsForm`（表单框架与官方 footer 保存按钮）、`SettingsValueField`（字段标签 / 输入框 / 提示 / 已覆盖徽章 / 重置 / 非法态）、`Button`、`Input`。官方 `SettingsFormShell` 由本页的 staged 状态适配：`dirty` / `invalid` / `saving` 决定保存按钮可用性，卸载即丢弃暂存（不额外发 RPC）。
+  - **官方 style token**：官方未导出分组 `<select>` 与页面卡片容器，故按 `GeneralSection.module.css`、`fields.module.css`、`ConfigField.module.css` 的 `--dsw-*` 值复刻字段与卡片外观（`--dsw-alias-settings-card-fill/-stroke`、`--dsw-radius-xl`、`--dsw-alias-border-l4`、`--dsw-alias-label-tertiary` 等），随 light/dark 主题切换。
+  - **仅剩布局级自定义规则**：flex / gap 几何；移除全部硬编码颜色、旧 `20px 24px` 双重 padding 与 `maxWidth: 900px`（宿主 `.options` 出口本身已有 padding）。
+- 字段改为官方竖排列表（字段间自带分隔线），「摘要模型」「覆盖模型」下拉与官方字段使用同一组控件 token；分组下拉额外补一条官方分隔线，看起来与官方字段连续。
+- 逐字段非法值现在直接由官方 `SettingsValueField` 的 `invalid` 态标红并给出「取值无效」提示；汇总校验仍保留在保存路径。
+- 空字段继续用 placeholder 展示实际生效默认值；非空字段新增官方「已覆盖」徽章与「重置」（清空即继承）。
+- 「预算预览」默认上下文窗口从 `65536` 改为 `131072`：官方默认 `headroomTokens` 就是 65536，原默认值会让第一次「计算」直接报 `no pressure budget left after headroom`。
+- `Button` / `Input` 是 React `forwardRef` 对象而非函数，官方控件探针改为 `isComponent()`（接受 function 或 object），否则真机上会误判并回退到 token 控件；`__BCS_STYLE_SOURCE__` 记录本页实际用的是官方控件还是 token 回退，便于宿主验证。
+- 旧宿主若拿不到官方 primitives，会 `console.warn` 后回退到同一套 token 实现的等价控件，不会白屏；`scripts/check.mjs` 增加「官方控件优先 + 禁止硬编码颜色 + 禁止双重 padding」门禁。
+
+### 验证
+
+- 63 项离线测试 + 15 项静态门禁全绿；客户端冒烟测试改为提供官方控件 stub，覆盖「使用官方控件」「官方 form shell 的 dirty/invalid 状态」「无官方控件时 token 回退不白屏」三条路径。
+- `npm run verify:host -- --dsh <rc3 bin> --port 3099` 10 项宿主检查全绿；两个 `0.2.1` tgz 装回用户重启后的真实实例（30800），Firefox 复验官方控件类名、官方 token 响应、保存门禁、预算预览、覆盖行与控制台零错误，配置仍为 `revision: 1` 未改动。
+- 详见 [宿主验证](docs/verification.md)。
+
 ## [0.2.0] - 2026-12-17
 
 ### 架构

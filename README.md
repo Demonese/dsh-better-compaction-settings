@@ -50,6 +50,10 @@ dsh plugin --profile web add dsh-better-compaction-settings-client
 3. 「预算预览」选目标、填上下文窗口，点「计算」查看阈值。
 4. 点「保存」。成功后显示修订号；若未检测到运行中的官方引擎，会提示重启 DSH 后生效。
 
+### 界面样式
+
+设置页直接复用官方 Harness Client 控件（`SettingsForm`、`SettingsValueField`、`Button`、`Input`），包括官方 footer 保存按钮、「已覆盖」徽章与重置、非法值标红；官方未覆盖的分组下拉与卡片容器则按官方 `--dsw-*` style token 复刻，随 light/dark 主题切换，页面本身不叠加额外 padding。无修改时保存按钮与官方设置页一样保持禁用，暂存改动离开页面即丢弃。
+
 参数与官方 `BasicCompactionConfig` 完全一致：
 
 | 字段 | 默认 | 说明 |

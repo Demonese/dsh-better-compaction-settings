@@ -143,8 +143,36 @@ check('client i18n keys', () => {
   // Harness Client baseline modules may be required, but nothing outside that baseline.
   const requires = [...client.matchAll(/require\('([^']+)'\)/g)].map(match => match[1]);
   const allowed = new Set(['react', ...(read('client/package.json').match(/"@deepseek-ai\/dsh-client-[a-z-]+"/g) ?? [])
-    .map(value => `${value.slice(1, -1)}/client`)]);
+    .flatMap(value => [value.slice(1, -1), `${value.slice(1, -1)}/client`])]);
   for (const spec of requires) assert(allowed.has(spec), `unexpected client require: ${spec}`);
+});
+
+check('client prefers stock controls, then official style tokens', () => {
+  const client = read('client/lib/client.js');
+  assert(client.includes("'@deepseek-ai/dsh-client-ui-primitives/client',"),
+    'client must try the stock primitives /client entry first');
+  assert(client.includes("'@deepseek-ai/dsh-client-ui-primitives',"),
+    'client must also probe the bare package id used as the module-table key');
+  assert(client.includes('__BCS_STYLE_SOURCE__'), 'stock/token style source must be observable');
+  assert(/typeof value === 'function' \|\| typeof value === 'object'/.test(client),
+    'component probe must accept forwardRef objects as well as functions');
+  for (const name of ['SettingsForm', 'SettingsValueField', 'Button', 'Input']) {
+    assert(client.includes(`Controls.${name}`), `stock ${name} control is not used`);
+    assert(client.includes(`isComponent(primitives.${name})`),
+      `stock ${name} must be probed before the token fallback`);
+  }
+  assert(client.includes('const TOKENS = {'), 'official token map missing');
+  // Our own palette values are forbidden: only --dsw-* tokens may color the page.
+  const literals = client.match(/#[0-9a-fA-F]{3,8}\b|rgba?\([\d.,\s%]+\)/g) ?? [];
+  deepEqual(literals, [], `hardcoded colors found: ${literals.join(', ')}`);
+  assert(!/padding: '20px 24px'|maxWidth: '900px'/.test(client),
+    'page must not double-pad the host settings outlet');
+  assert(client.includes('--dsw-alias-settings-card-fill') && client.includes('--dsw-radius-xl'),
+    'card chrome must use the official settings tokens');
+  assert(client.includes('--dsw-alias-border-l4') && client.includes('--dsw-alias-label-tertiary'),
+    'control and hint chrome must use official tokens');
+  assert(client.includes('failed: false') && client.includes('onDiscard: () => {}'),
+    'stock form shell must stay explicitly wired');
 });
 
 check('client summarization selector stays one grouped control', () => {

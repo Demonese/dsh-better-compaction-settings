@@ -49,7 +49,7 @@ docs/                        架构、配置、开发、验证文档
 ## 编码约定
 
 - **原生 JavaScript ES modules，零运行依赖**。两个包各自 `type: module` + `exports`；`server/lib/*.js` 之间用相对路径 `./x.js` 导入（含扩展名）。不引入 TypeScript、构建步骤或打包产物。
-- **样式优先级（硬约束）**：① 优先使用官方控件（`@deepseek-ai/dsh-client-ui-primitives` 等，属于 `PLATFORM_MODULES` baseline，`require('<pkg>/client')` 即可，无需 `external` 声明）；② 官方控件覆盖不到的部分回退到官方 style token（`--dsw-alias-*` / `--dsw-static-*`，定义在 `body`，随 light/dark 切换）；③ 最后才是自定义样式。新增依赖的 Harness Client 包名必须同步写进 `client/package.json` 的 `dsh.client.inject`。
+- **样式优先级（硬约束）**：① 优先使用官方控件（`@deepseek-ai/dsh-client-ui-primitives` 等，属于 `PLATFORM_MODULES` baseline，`require('<pkg>/client')` 即可，无需 `external` 声明）；② 官方控件覆盖不到的部分回退到官方 style token（`--dsw-alias-*` / `--dsw-static-*`，定义在 `body`，随 light/dark 切换）；③ 最后才是自定义样式。新增依赖的 Harness Client 包名必须同步写进 `client/package.json` 的 `dsh.client.inject`。当前落地：`client/lib/client.js` 的 `loadOfficial()` / `TOKENS` / `styles`，由 `scripts/check.mjs` 的「官方控件优先 + 无硬编码颜色 + 无双重 padding」门禁守护，详见 [架构说明](docs/architecture.md) 的「客户端样式来源」。
 - **client half 的 require 白名单**：只允许 `react` 与 `dsh.client.inject` 中声明的 Harness Client 包的 `/client` 子路径，由 `scripts/check.mjs` 校验。所有注册走 `ctx.effect` / `ctx.slots.inject`；所有文案走 `ctx.locale.register(NS, dictionaries)` + `ctx.locale.bind(NS)`，字典放在 `client/lib/client.js` 顶部且 zh/en 键必须一一对应。
 - **宿主 API 一律 duck typing + 降级**：`ctx.on`、`ctx.inject`、`ctx.reflect?.provide`、`host.webServer.register` 都可能在不同 DSH 版本缺席；用可选调用包裹并在 `logger.warn` 中说明降级，不要 throw 导致插件加载失败。
 - **瀑布监听必须 `next()`**：`internal/config` 是 waterfall，先取 `const resolved = next()` 再改写并返回；不调用 `next()` 会否决内建 schema 校验。

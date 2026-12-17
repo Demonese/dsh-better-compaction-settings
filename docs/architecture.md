@@ -112,7 +112,17 @@ server/lib/index.js reloadEngines() ──> fiber.update({...raw, ...injected}, 
 
 边界：仅 POST、`application/json`、64 KB body 上限；拒绝 `sec-fetch-site: cross-site/cross-origin` 与不匹配 `Origin`；宿主传入 peer 时要求 `principal.kind === 'owner'`；外层 `auth: 'required'` 由宿主 `webserver/authorize` 把关。
 
-### 5. 保存后的热生效
+### 5. 客户端样式来源
+
+设置页遵循「官方控件 → 官方 style token → 自定义样式」的优先级：
+
+1. `require('@deepseek-ai/dsh-client-ui-primitives/client')` 取官方 `SettingsForm`、`SettingsValueField`、`Button`、`Input`。`SettingsForm` 提供官方 footer 保存按钮；本页把 staged 状态适配成官方 `SettingsFormShell`（`available` / `writable` / `dirty` / `invalid` / `saving` / `failed`），`dirty` 由 `wireOf(form)` 与 `wireOf(formFrom(describe))` 比较得到，`invalid` 复用 `validateStaged` 的字段规则。暂存状态在组件本地，故 `onDiscard` 为空实现，卸载即丢弃且不额外发 RPC。
+2. 官方未导出分组 `<select>` 与页面卡片容器，故按 `GeneralSection.module.css`、`fields.module.css`、`ConfigField.module.css` 的 `--dsw-*` 值复刻：`--dsw-alias-settings-card-fill/-stroke`、`--dsw-radius-xl`、`--dsw-alias-border-l2/-l4`、`--dsw-alias-bg-layer-3`、`--dsw-alias-label-*`、`--dsw-radius-md` 等。宿主的 `.options` 出口已有 padding，页面不再叠加自己的 padding / max-width。
+3. 仅 flex / gap 几何为本页布局规则；无硬编码颜色、无自定义调色板。`scripts/check.mjs` 有对应门禁。
+
+探针用 `isComponent()` 而非 `typeof === 'function'`：`Button` / `Input` 是 React `forwardRef` 对象。`globalThis.__BCS_STYLE_SOURCE__` 记录 `stock:<spec>` 或 `token:<reasons>`，宿主验证可直接确认官方控件是否生效。旧宿主不提供官方 primitives 时，`loadOfficial()` 捕获并告警，回退到同一套 token 实现的等价控件（`tokenControls()`），不产生白屏。
+
+### 6. 保存后的热生效
 
 官方后端在构造时执行 `this.config = resolveConfig(config)` 并 `deepFreeze`，运行期没有配置提供者 seam。因此保存成功后，插件对在 `internal/config` 期间识别到的 basic 引擎 fiber 调用：
 
