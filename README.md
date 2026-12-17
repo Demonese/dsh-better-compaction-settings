@@ -54,6 +54,8 @@ dsh plugin --profile web add dsh-better-compaction-settings-client
 
 设置页直接复用官方 Harness Client 控件（`SettingsForm`、`SettingsValueField`、`Button`、`Input`），包括官方 footer 保存按钮、「已覆盖」徽章与重置、非法值标红；官方未覆盖的分组下拉与卡片容器则按官方 `--dsw-*` style token 复刻，随 light/dark 主题切换，页面本身不叠加额外 padding。无修改时保存按钮与官方设置页一样保持禁用，暂存改动离开页面即丢弃。
 
+字段名使用中英本地化的友好名称（如「触发阈值比例」/ `Trigger threshold ratio`），不再直接显示配置键；每个字段标签旁的官方 ⓘ 按钮可展开「配置键」与取值规则，需要对照 `policies.json` 或官方文档时随时可查。
+
 参数与官方 `BasicCompactionConfig` 完全一致：
 
 | 字段 | 默认 | 说明 |

@@ -173,6 +173,20 @@ npm run verify:host -- \
 
 截图留存：`/home/ubuntu/.firefox-mcp/output/bcs-0.2.2-bottom-inset.png`。
 
+## 配置条目本地化的复验（0.2.3）
+
+两个 `0.2.3` tgz 装回真实实例（30800）并刷新 boot manifest，Firefox 打开 **Settings → Compaction policy**（该宿主 locale 为英文，故真机验证英文分支；中文分支由离线冒烟测试与字典门禁覆盖）：
+
+| 检查 | 结果 |
+| --- | --- |
+| 字段标签 | 页面 `label` 依次为 `Trigger threshold ratio` / `Verbatim tail ratio` / `Pressure headroom (tokens)` / `Verbatim tail budget (tokens)` / `Summary output cap (tokens)` / `Compaction retries` / `Overflow recovery retries`，不再出现裸键名；其余已本地化标签（`Summary model` / `Context window (tokens)` 等）不变 |
+| 官方 help 按钮 | 共 7 个 `button[class*=helpButton]`，`aria-label="Show stock config key"`，初始 `aria-expanded="false"` |
+| 展开帮助区域 | 点第 1 个显示 `Config key: thresholdRatio · Value between 0 and 1`；点 `headroomTokens` 显示 `Config key: headroomTokens · Non-negative integer`；`role="region"` 与 `aria-controls` 均由官方控件提供 |
+| 官方控件分支与控制台 | `__BCS_STYLE_SOURCE__ === 'stock:@deepseek-ai/dsh-client-ui-primitives/client'`，`console.error` 捕获为空 |
+| 落盘配置 | 全程未点 Save，`describe` 仍为 `revision: 2`、`defaults: {}` |
+
+中文分支由 `test/client-smoke.test.mjs` 覆盖：默认字典渲染出「触发阈值比例」「摘要输出上限 (tokens)」等本地化标签、`help.content` 含「配置键: thresholdRatio · 取值 0 到 1 之间」；`noOfficial` 回退分支把同样的键名信息并入 hint。截图留存：`/home/ubuntu/.firefox-mcp/output/bcs-0.2.3-localized-labels.png`。
+
 ## 未覆盖的部分
 
 - 没有在真实 provider 上触发一次完整的压缩事务（需要长会话与真实计费/上下文窗口）。已验证的是「策略确实进入 `BasicCompactionEngine` 的构造配置」这一决定性前提，以及宿主能正常用 mock LLM 完成一次 agent 任务。

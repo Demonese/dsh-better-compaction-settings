@@ -48,6 +48,8 @@ Open **Settings -> Compaction policy**:
 
 The page uses the stock Harness Client controls (`SettingsForm`, `SettingsValueField`, `Button`, `Input`) directly, including the official footer save button, the "Overridden" badge with reset, and the invalid-value state. Grouped selects and card chrome, which have no stock atom, mirror the official `--dsw-*` style tokens and follow the light/dark theme; the page adds no padding of its own on top of the host's settings outlet. Like any stock settings page, Save stays disabled until a staged edit exists and edits are discarded when you leave the page.
 
+Field labels are localized (`触发阈值比例` / `Trigger threshold ratio`, etc.) instead of showing raw config keys. The stock info button beside each label discloses the exact config key and its value rule, so labels can still be matched against `policies.json` and the upstream docs.
+
 The nine fields are exactly `BasicCompactionConfig`: `thresholdRatio`, `headroomTokens`, `retainRatio`, `retainTokens`, `summarizationProvider`, `summarizationModel`, `maxTokens`, `compactionRetries`, `maxOverflowRetries`.
 
 ## Config file

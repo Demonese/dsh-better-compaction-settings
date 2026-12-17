@@ -357,6 +357,45 @@ test('all row fields are always visible and Remove sits at the left of the row f
   }
 });
 
+test('config field labels are localized, with the stock help button disclosing the key', async () => {
+  const { section, resetHooks, Controls } = await buildSection({ 0: false, 2: { revision: 0, defaults: {}, rows: [] } });
+  const fields = fieldNodes(render(section, resetHooks));
+  const stockOf = key => {
+    const field = fields.find(node => node.props.fieldKey === key);
+    assert.ok(field, `field ${key} missing`);
+    return flatten(field.type(field.props)).find(node => node?.type === Controls.SettingsValueField);
+  };
+  const ratio = stockOf('thresholdRatio');
+  assert.equal(ratio.props.label, '触发阈值比例');
+  assert.notEqual(ratio.props.label, 'thresholdRatio', 'label must not be a raw config key');
+  assert.equal(ratio.props.help.label, '查看官方配置键');
+  assert.match(ratio.props.help.content, /配置键: thresholdRatio/);
+  assert.match(ratio.props.help.content, /取值 0 到 1 之间/);
+  const integer = stockOf('maxTokens');
+  assert.equal(integer.props.label, '摘要输出上限 (tokens)');
+  assert.match(integer.props.help.content, /配置键: maxTokens/);
+  assert.match(integer.props.help.content, /非负整数/);
+  // The Chinese dictionary must not silently fall back to an English key name.
+  for (const field of fields) {
+    if (field.props.fieldKey === 'summarizationRoute') continue;
+    assert.ok(/[^\x00-\x7F]/.test(stockOf(field.props.fieldKey).props.label),
+      `${field.props.fieldKey} label is not localized`);
+  }
+});
+
+test('older hosts still disclose config keys through the token fallback hint', async () => {
+  const { section, resetHooks } = await buildSection({ 0: false, 2: { revision: 0, defaults: {}, rows: [] } }, { noOfficial: true });
+  const fields = fieldNodes(render(section, resetHooks));
+  const field = fields.find(node => node.props.fieldKey === 'retainRatio');
+  const inner = flatten(field.type(field.props));
+  const valueField = inner.find(node => typeof node?.type === 'function');
+  const rendered = flatten(valueField.type(valueField.props));
+  assert.equal(rendered.find(node => node?.type === 'label')?.children[0], '逐字保留比例');
+  assert.ok(rendered.some(node => node?.type === 'p'
+    && String(node.children.join('')).includes('配置键: retainRatio')),
+  'fallback must keep the config key visible without a help button');
+});
+
 test('card-closing toolbars inset their buttons 16px from the card border', async () => {
   const { section, resetHooks, Controls } = await buildSection({ 0: false, 2: { revision: 0, defaults: {}, rows: [] } });
   const nodes = render(section, resetHooks);

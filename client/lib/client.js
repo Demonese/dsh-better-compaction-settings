@@ -86,6 +86,10 @@ window.__ModuleLoader__.load({
         overridden: '已覆盖',
         reset: '重置',
         invalidField: '取值无效',
+        configKey: '配置键',
+        fieldKeyHelp: '查看官方配置键',
+        fieldRatioRule: '取值 0 到 1 之间',
+        fieldIntegerRule: '非负整数',
         globalDefaults: '全局默认策略',
         globalDefaultsHint: '留空时输入框里的灰色文字就是该字段实际生效的默认值，无需记忆。',
         modelPolicies: '按模型覆盖',
@@ -111,7 +115,7 @@ window.__ModuleLoader__.load({
         missingRoute: '请选择要覆盖的模型。',
         badNumber: '请填写有效的非负整数。',
         badRatio: '请填写 0 到 1 之间的数值。',
-        pairRequired: 'summarizationProvider 与 summarizationModel 必须成对设置。',
+        pairRequired: '摘要模型的 provider 与 model 必须成对设置。',
         previewTitle: '预算预览',
         previewHint: '按给定上下文窗口计算该策略实际生效的触发阈值与逐字保留预算。',
         contextWindow: '上下文窗口 (tokens)',
@@ -124,13 +128,13 @@ window.__ModuleLoader__.load({
         configPath: '配置文件',
         revisionLabel: '修订号',
         fields: {
-          thresholdRatio: { label: 'thresholdRatio', hint: '触发比例 (0, 1]' },
-          headroomTokens: { label: 'headroomTokens', hint: '额外压力余量，默认 65536' },
-          retainRatio: { label: 'retainRatio', hint: '逐字保留近期历史比例；与 retainTokens 互斥' },
-          retainTokens: { label: 'retainTokens', hint: '逐字保留的绝对预算；与 retainRatio 互斥' },
-          maxTokens: { label: 'maxTokens', hint: '摘要输出上限' },
-          compactionRetries: { label: 'compactionRetries', hint: '超出阈值后的额外压缩尝试' },
-          maxOverflowRetries: { label: 'maxOverflowRetries', hint: '确认溢出后的最大重试次数' },
+          thresholdRatio: { label: '触发阈值比例', hint: '触发比例 (0, 1]' },
+          headroomTokens: { label: '压力余量 (tokens)', hint: '额外压力余量，默认 65536' },
+          retainRatio: { label: '逐字保留比例', hint: '逐字保留近期历史比例；与 retainTokens 互斥' },
+          retainTokens: { label: '逐字保留预算 (tokens)', hint: '逐字保留的绝对预算；与 retainRatio 互斥' },
+          maxTokens: { label: '摘要输出上限 (tokens)', hint: '摘要输出上限' },
+          compactionRetries: { label: '压缩重试次数', hint: '超出阈值后的额外压缩尝试' },
+          maxOverflowRetries: { label: '溢出恢复重试上限', hint: '确认溢出后的最大重试次数' },
         },
       },
       en: {
@@ -152,6 +156,10 @@ window.__ModuleLoader__.load({
         overridden: 'Overridden',
         reset: 'Reset',
         invalidField: 'Invalid value',
+        configKey: 'Config key',
+        fieldKeyHelp: 'Show stock config key',
+        fieldRatioRule: 'Value between 0 and 1',
+        fieldIntegerRule: 'Non-negative integer',
         globalDefaults: 'Global defaults',
         globalDefaultsHint: 'Grey placeholder text shows the value that actually applies when a field is empty.',
         modelPolicies: 'Per-model overrides',
@@ -177,7 +185,7 @@ window.__ModuleLoader__.load({
         missingRoute: 'Select a model to override.',
         badNumber: 'Enter a valid non-negative integer.',
         badRatio: 'Enter a value between 0 and 1.',
-        pairRequired: 'summarizationProvider and summarizationModel must be set as a pair.',
+        pairRequired: 'Summary model provider and model must be set together.',
         previewTitle: 'Budget preview',
         previewHint: 'Compute the effective trigger threshold and verbatim retention for a given window.',
         contextWindow: 'Context window (tokens)',
@@ -190,13 +198,13 @@ window.__ModuleLoader__.load({
         configPath: 'Config file',
         revisionLabel: 'Revision',
         fields: {
-          thresholdRatio: { label: 'thresholdRatio', hint: 'Pressure fraction (0, 1]' },
-          headroomTokens: { label: 'headroomTokens', hint: 'Extra pressure headroom, default 65536' },
-          retainRatio: { label: 'retainRatio', hint: 'Verbatim recent tail fraction; exclusive with retainTokens' },
-          retainTokens: { label: 'retainTokens', hint: 'Absolute verbatim tail budget; exclusive with retainRatio' },
-          maxTokens: { label: 'maxTokens', hint: 'Summary output cap' },
-          compactionRetries: { label: 'compactionRetries', hint: 'Extra attempts while above threshold' },
-          maxOverflowRetries: { label: 'maxOverflowRetries', hint: 'Max retries after confirmed overflow' },
+          thresholdRatio: { label: 'Trigger threshold ratio', hint: 'Pressure fraction (0, 1]' },
+          headroomTokens: { label: 'Pressure headroom (tokens)', hint: 'Extra pressure headroom, default 65536' },
+          retainRatio: { label: 'Verbatim tail ratio', hint: 'Verbatim recent tail fraction; exclusive with retainTokens' },
+          retainTokens: { label: 'Verbatim tail budget (tokens)', hint: 'Absolute verbatim tail budget; exclusive with retainRatio' },
+          maxTokens: { label: 'Summary output cap (tokens)', hint: 'Summary output cap' },
+          compactionRetries: { label: 'Compaction retries', hint: 'Extra attempts while above threshold' },
+          maxOverflowRetries: { label: 'Overflow recovery retries', hint: 'Max retries after confirmed overflow' },
         },
       },
     };
@@ -330,7 +338,9 @@ window.__ModuleLoader__.load({
           id: props.id, style: styles.control, value: props.text, placeholder: props.placeholder,
           disabled: props.disabled, onChange: event => props.onEdit(event.target.value),
         }),
-        props.hint ? h('p', { style: styles.fieldHint }, props.hint) : null);
+        [props.hint, props.help?.content].filter(Boolean).join(' · ')
+          ? h('p', { style: styles.fieldHint },
+            [props.hint, props.help?.content].filter(Boolean).join(' · ')) : null);
       const form = ({ children, labels, state, onSave }) => h('div', null,
         ...(Array.isArray(children) ? children : [children]),
         h('div', { style: styles.toolbar },
@@ -626,10 +636,17 @@ window.__ModuleLoader__.load({
       const meta = fieldMeta(fieldKey) ?? {};
       const label = meta.label ?? fieldKey;
       const hint = meta.hint ?? '';
+      // The stock field control owns an info button: keep the human label on
+      // the surface and disclose the exact config key plus its rule on demand,
+      // so users can still match the label against policies.json / the docs.
+      const rule = RATIO_FIELDS.includes(fieldKey) ? t('fieldRatioRule')
+        : NUMERIC_FIELDS.includes(fieldKey) ? t('fieldIntegerRule') : '';
+      const keyHelp = [`${t('configKey')}: ${fieldKey}`, rule].filter(Boolean).join(' · ');
       return h(Controls.SettingsValueField, {
         id: `${idPrefix}-${fieldKey}`,
         label,
         hint,
+        help: { label: t('fieldKeyHelp'), content: keyHelp },
         text: value,
         overridden: String(value ?? '').trim() !== '',
         invalid: invalidValue(fieldKey, { [fieldKey]: value }),

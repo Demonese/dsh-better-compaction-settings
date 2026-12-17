@@ -175,6 +175,35 @@ check('client prefers stock controls, then official style tokens', () => {
     'stock form shell must stay explicitly wired');
 });
 
+check('every config entry has zh/en localized labels and a stock key disclosure', () => {
+  const client = read('client/lib/client.js');
+  const zhStart = client.indexOf('      zh: {');
+  const enStart = client.indexOf('      en: {');
+  const end = client.indexOf('    };', enStart);
+  const labelsOf = block => Object.fromEntries(
+    [...block.slice(block.indexOf('        fields: {'))
+      .matchAll(/^ {10}([A-Za-z][A-Za-z0-9]*): \{ label: '([^']+)'/gm)]
+      .map(match => [match[1], match[2]]));
+  const zh = labelsOf(client.slice(zhStart, enStart));
+  const en = labelsOf(client.slice(enStart, end));
+  const keys = ['thresholdRatio', 'headroomTokens', 'retainRatio', 'retainTokens',
+    'maxTokens', 'compactionRetries', 'maxOverflowRetries'];
+  deepEqual(Object.keys(zh).sort(), [...keys].sort(), 'zh field labels are incomplete');
+  deepEqual(Object.keys(en).sort(), [...keys].sort(), 'en field labels are incomplete');
+  for (const key of keys) {
+    assert(zh[key] !== key && en[key] !== key, `${key} label is still a raw config key`);
+    assert(zh[key] !== en[key], `${key} zh/en labels must differ`);
+    assert(/[^\x00-\x7F]/.test(zh[key]), `${key} zh label is not localized`);
+    assert(/^[\x20-\x7E]+$/.test(en[key]), `${key} en label is not plain English`);
+  }
+  // The exact upstream key stays discoverable through the official help button.
+  assert(/help: \{ label: t\('fieldKeyHelp'\), content: keyHelp \}/.test(client),
+    'stock SettingsValueField help prop must disclose the config key');
+  assert(client.includes("`${t('configKey')}: ${fieldKey}`"), 'help content must name the exact key');
+  assert(/\[props\.hint, props\.help\?\.content\]/.test(client),
+    'token fallback must keep the same key information in its hint');
+});
+
 check('client summarization selector stays one grouped control', () => {
   const client = read('client/lib/client.js');
   assert(/h\('optgroup'/.test(client), 'provider/model catalog must be grouped');

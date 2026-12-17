@@ -2,6 +2,29 @@
 
 本文件记录用户可见的变更。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.2.3] - 2026-12-17
+
+### 改进
+
+- 7 个标量配置条目原先直接把官方键名当标签显示（`thresholdRatio`、`headroomTokens` 等），现补齐中英本地化的友好名称：
+  | 配置键 | 中文 | English |
+  | --- | --- | --- |
+  | `thresholdRatio` | 触发阈值比例 | Trigger threshold ratio |
+  | `headroomTokens` | 压力余量 (tokens) | Pressure headroom (tokens) |
+  | `retainRatio` | 逐字保留比例 | Verbatim tail ratio |
+  | `retainTokens` | 逐字保留预算 (tokens) | Verbatim tail budget (tokens) |
+  | `maxTokens` | 摘要输出上限 (tokens) | Summary output cap (tokens) |
+  | `compactionRetries` | 压缩重试次数 | Compaction retries |
+  | `maxOverflowRetries` | 溢出恢复重试上限 | Overflow recovery retries |
+- 键名不再从界面消失：复用官方 `SettingsValueField` 的 `help` 能力，在每个字段标签旁显示官方 ⓘ 按钮，展开后给出「配置键: xxx」与该字段的取值规则（比例 0–1 / 非负整数），便于对照 `policies.json` 与官方文档。旧宿主的 token 回退分支把同样信息并入字段提示，不丢信息。
+- 字段提示、占位符、分组下拉、按钮、状态消息原有本地化保持不变；`pairRequired` 校验消息改用「摘要模型的 provider 与 model」而非直接念技术键名。
+- 新增静态门禁：7 个条目必须中英都有非空标签、不得等于裸键名、中英不得相同且中文标签必须含非 ASCII 字符；`t()` 键同步检查覆盖新增的 `configKey` / `fieldKeyHelp` / `fieldRatioRule` / `fieldIntegerRule`。
+
+### 验证
+
+- 66 项离线测试 + 17 项静态门禁全绿；新增「官方 help 按钮披露配置键」「token 回退分支仍显示配置键」两条冒烟测试。
+- 两个 `0.2.3` tgz 装回真实实例后由 Firefox 复验英文标签、ⓘ 展开内容与控制台零错误；详见 [宿主验证](docs/verification.md)。
+
 ## [0.2.2] - 2026-12-17
 
 ### 修复
