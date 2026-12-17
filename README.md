@@ -32,7 +32,7 @@ DeepSeek Harness 的官方压缩后端 `@deepseek-ai/dsh-compaction-basic` 支�
 
 ## 安装
 
-要求 DeepSeek Harness `>=0.2.2-rc.1 <1.0.0-0`，Node.js `>=22`。
+要求 DeepSeek Harness `>=0.2.2-rc.1 <1.0.0-0`，Node.js `^24.22.3 || >=26.13.1`。
 
 ```bash
 dsh plugin --profile web add dsh-better-compaction-settings

@@ -10,7 +10,7 @@
     "client"
   ],
   "engines": {
-    "node": ">=22"
+    "node": "^24.22.3 || >=26.13.1"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",

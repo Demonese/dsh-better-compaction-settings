@@ -59,7 +59,7 @@ docs/                        架构、配置、开发、验证文档
 
 ## 与宿主的版本契约
 
-- `engines.dsh`: `>=0.2.2-rc.1 <1.0.0-0`，`engines.node`: `>=22`。
+- `engines.dsh`: `>=0.2.2-rc.1 <1.0.0-0`，`engines.node`: `^24.22.3 || >=26.13.1`（与宿主 0.3 一致；cordis 4.1.0 起 `internal/config` 用 `(fiber, next)` 签名，故 dsh 下限为 0.2.2-rc.1）。
 - 依赖的宿主能力：`internal/config` (global waterfall)、`ctx.fiber` / `Fiber.update(config, noSave)`、`webServer.register({ kind:'exact', auth, handler })`、`window.__ModuleLoader__.load`、slots `settings.section` / `plugins.detail.section`、`ctx.locale`。
 - 自发现依赖的宿主能力（缺席即降级告警）：`ctx.on('internal/plugin')` / `ctx.on('internal/status')`、`ctx.registry.values() → runtime.fibers`、`fiber.rawConfig`。见 docs/architecture.md「引擎自发现补偿」。
 

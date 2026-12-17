@@ -8,6 +8,7 @@
 
 - 注入改为按引擎身份匹配并自带**引擎自发现补偿**：新增 `internal/plugin` / `internal/status`（均 global）监听与 `ctx.registry.values() → runtime.fibers` 全量枚举，对已挂载或状态跃迁的 `compaction-basic` 引擎调用 `update(raw, true)` 重跑注入瀑布（`WeakSet` 去重防自激）。任何挂载官方压缩后端的 preset 都自动生效，无需 preset 声明加载顺序依赖。
 - `server/cordis.patch.yml` 简化为单行 `insert`，不再对任何 preset 声明注入依赖；文档、注释同步为对当前设计的正向陈述，变更沿革只保留在本文件。
+- 修正 `engines.node` 声明：`>=22` → `^24.22.3 || >=26.13.1`，与宿主 DSH 0.3 的实际要求一致（DSH 自 0.2.2 起已弃用 Node 22）。`engines.dsh` 保持 `>=0.2.2-rc.1 <1.0.0-0`——cordis 4.1.0 起 `internal/config` 采用 `(fiber, next)` 签名，插件依赖该签名，故下限为 0.2.2-rc.1。
 
 ### 验证
 
