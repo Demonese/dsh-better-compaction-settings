@@ -365,7 +365,6 @@ check('repo hygiene', () => {
   assert(existsSync(join(root, '.gitignore')), '.gitignore missing');
   assert(existsSync(join(root, '.gitattributes')), '.gitattributes missing');
   assert(existsSync(join(root, 'LICENSE')), 'LICENSE missing');
-  assert(existsSync(join(root, '.github/workflows/ci.yml')), 'CI workflow missing');
   const ignore = read('.gitignore');
   for (const entry of ['node_modules/', 'dist/', '.local/']) assert(ignore.includes(entry), `.gitignore missing ${entry}`);
 });

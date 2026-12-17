@@ -70,7 +70,7 @@ npm test        # node --test test/*.test.mjs，离线，不调用模型、不�
 npm run check   # 语法、入口、i18n 键、文档链接、版本一致性、敏感信息
 ```
 
-新增/修改任何 `lib/*.js` 后必须同时更新对应测试。`npm run check` 与 `npm test` 都必须在提交前通过；CI 在 Node 24 / ubuntu + windows 上跑同样两条命令。
+新增/修改任何 `lib/*.js` 后必须同时更新对应测试。`npm run check` 与 `npm test` 都必须在提交前通过。
 
 ## 提交与发布
 

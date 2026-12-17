@@ -4,7 +4,7 @@
 
 ## 环境
 
-- Node.js `>=22`（CI 使用 24），npm。零运行依赖、零构建步骤，源码即发布产物。
+- Node.js `>=22`，npm。零运行依赖、零构建步骤，源码即发布产物。
 - 宿主兼容声明 `>=0.2.2-rc.1 <1.0.0-0`。离线测试**不需要**安装 DSH。
 
 ## 命令
@@ -47,7 +47,6 @@ client/                      客户端插件（可独立 npm pack）
 scripts/                     静态门禁、打包、真实宿主验证
 test/                        node:test 离线回归
 docs/                        架构、配置、开发、验证文档
-.github/workflows/ci.yml     Linux / Windows CI
 ```
 
 ## 测试约定
@@ -73,7 +72,7 @@ docs/                        架构、配置、开发、验证文档
 1. 同步改根 / `server` / `client` 三份 `package.json` 版本与 `CHANGELOG.md`（`npm run check` 会核对）。
 2. `npm test && npm run check`。
 3. `npm run pack:release` 生成两个 tgz：`dist/dsh-better-compaction-settings-<version>.tgz` 与 `dist/dsh-better-compaction-settings-client-<version>.tgz`，各按自己的 `files` 白名单打包。
-4. 提交并打 `v<version>` 标签；CI 在 Linux / Windows 上跑同样的门禁。
+4. 提交并打 `v<version>` 标签。
 
 也可手动安装两个本地包验证：
 
