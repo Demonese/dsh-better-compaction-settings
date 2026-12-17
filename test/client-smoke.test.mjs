@@ -45,11 +45,14 @@ async function loadClient() {
   }
 }
 
-test('client half registers slots and renders without host packages', async () => {
-  const { module } = await loadClient();
-  assert.deepEqual(module.inject, ['slots', 'locale']);
-  assert.equal(typeof module.apply, 'function');
+const flatten = node => {
+  if (Array.isArray(node)) return node.flatMap(flatten);
+  return [node, ...(node?.children ?? []).flatMap(child =>
+    typeof child === 'object' && child !== null ? flatten(child) : [])];
+};
 
+async function buildSection() {
+  const { module } = await loadClient();
   const registrations = [];
   const ctx = {
     locale: {
@@ -81,12 +84,32 @@ test('client half registers slots and renders without host packages', async () =
   const section = registered.find(entry => entry.descriptor.name === 'settings.section');
   assert.equal(section.descriptor.id, 'better-compaction-settings');
   assert.equal(typeof section.descriptor.label(), 'string');
+  return { module, section };
+}
+
+test('client half registers slots and renders without host packages', async () => {
+  const { module, section } = await buildSection();
+  assert.deepEqual(module.inject, ['slots', 'locale']);
+  assert.equal(typeof module.apply, 'function');
   const tree = section.component();
   assert.ok(tree && typeof tree === 'object');
   assert.equal(tree.type, 'div');
   // The initial render must include the three cards and the toolbar.
-  const flatten = node => [node, ...(node?.children ?? []).flatMap(child =>
-    typeof child === 'object' && child !== null ? flatten(child) : [])];
-  const nodes = flatten(tree);
-  assert.ok(nodes.length > 20, `render tree too small: ${nodes.length}`);
+  assert.ok(flatten(tree).length > 20);
+});
+
+test('every function component in the render tree renders with its props', async () => {
+  const { section } = await buildSection();
+  const nodes = flatten(section.component());
+  const components = nodes.filter(node => typeof node?.type === 'function');
+  assert.ok(components.length > 0, 'no function components were created');
+  for (const node of components) {
+    // Regression: `Field` used an `apply()`-local translator, so calling the
+    // component threw `t is not defined` and blanked the settings panel.
+    assert.doesNotThrow(() => flatten(node.type(node.props)), `${node.type.name} crashed`);
+  }
+  const field = components.find(node => node.props?.fieldKey);
+  assert.ok(field, 'Field component missing from the page');
+  const input = flatten(field.type(field.props)).find(node => node?.type === 'input');
+  assert.equal(input.props.placeholder, '留空 = 继承');
 });

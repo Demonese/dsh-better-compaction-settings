@@ -54,8 +54,26 @@ npm run verify:host -- \
 
 修复方式：`internal/config` 监听里若当前 fiber 是官方引擎（`runtime.name` / `runtime.callback.name` / entry name 精确识别），且树注入未命中，则把 `undefined` 视作空配置，直接把 GUI 权威的 `defaults` 与 `modelPolicies` 合并进该 fiber 的 **waterfall 返回值**。仍然不写 `fiber.config`、不写 patch 文件，重复解析不累积。web profile 下树注入与引擎注入同时发生，后者是前者的幂等覆盖。
 
+## 浏览器端端到端（0.1.2）
+
+用实际安装到 `web` profile 的宿主（Firefox headless，指向 `http://127.0.0.1:30800/`）验证 GUI 链路，这一步发现了离线测试漏掉的缺陷：
+
+- 现象：左侧「压缩参数」菜单正常出现，右侧面板全空白。控制台显示 `slot entry crashed in 'settings.section'`，栈顶为 `Field` 组件。
+- 根因：`Field` 定义在 `factory()` 作用域，却引用了 `apply()` 内才定义的局部 `t`（`placeholder: t('optional')`）；`React.createElement` 本身不执行函数组件，所以只做「注册 + 顶层 render tree」断言的冒烟测试看不到这个错误。
+- 修复：`t` 作为 prop 传入；冒烟测试改为遍历渲染树里所有函数组件并逐个以其 props 调用。
+
+刷新页面（宿主会按内容重算 client bundle 的 `rev`）后复验结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| 打开设置 → Compaction policy | 面板完整渲染：全局默认 9 个字段、按模型覆盖区、预算预览、保存/重载按钮、配置文件路径与 revision；控制台零错误 |
+| 把 `thresholdRatio` 改为 `0.42` 并点击 Save | 显示「已保存，无需重启」，revision 0 → 1 |
+| 落盘文件 | `/home/ubuntu/.dsh/storages/dsh-better-compaction-settings/policies.json`，权限 `0o600`，内容 `{"version":1,"revision":1,"defaults":{"thresholdRatio":0.42},"modelPolicies":[],...}` |
+| RPC `describe` | 200，返回 `revision: 1` 与 `defaults.thresholdRatio: 0.42`，与落盘一致 |
+
+插件以 `link:` 方式安装（`node_modules/dsh-better-compaction-settings` 是指向源目录的符号链接），因此改动源文件后只需刷新浏览器，不必重新安装。
+
 ## 未覆盖的部分
 
 - 没有在真实 provider 上触发一次完整的压缩事务（需要长会话与真实计费/上下文窗口）。已验证的是「策略确实进入 `BasicCompactionEngine` 的构造配置」这一决定性前提，以及宿主能正常用 mock LLM 完成一次 agent 任务。
-- 没有在浏览器中渲染设置页并点击保存；client half 已确认进入 boot roster、可被宿主提供且包含 `settings.section` 注册，RPC 也已用 HTTP 直接验证。
 - Desktop profile 未在本次验证中单独启动。

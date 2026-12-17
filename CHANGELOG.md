@@ -2,6 +2,17 @@
 
 本文件记录用户可见的变更。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.1.2] - 2026-12-17
+
+### 修复
+
+- 修复设置页空白：`Field` 组件在模块作用域内引用了 `apply()` 内部才存在的翻译函数 `t`，渲染时抛 `t is not defined`，被 `settings.section` 的错误边界吞成空白面板。现在 `t` 作为 prop 传入。
+- 冒烟测试扩展为「渲染树中每个函数组件都能用其 props 独立渲染」，可在离线阶段抓到同类作用域错误；`flatten` 同时修正了数组子节点未展开的问题。
+
+### 验证
+
+- 真实浏览器（Firefox headless，指向已安装的 `web` profile 宿主）中打开设置 → Compaction policy，页面完整渲染、控制台零错误；修改 `thresholdRatio` 为 `0.42` 并点击保存，得到「已保存」提示、`revision` 从 0 变 1、`policies.json` 原子落盘（`0o600`），`describe` 返回同样的策略。
+
 ## [0.1.1] - 2026-12-17
 
 ### 修复
