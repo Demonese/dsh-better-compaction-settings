@@ -84,7 +84,7 @@ server/lib/index.js reloadEngines() ──> fiber.update({...raw, ...injected}, 
 
 ### 2. 引擎自发现补偿
 
-`internal/config` 是加载期 hook，宿主用 `Promise.all` 并行创建 preset 行，时序不定——某 preset 的 `compaction-basic` 完全可能在本插件监听器注册**之前**就完成首次解析，那一轮注入就被错过。插件不靠加载顺序屏障，而是靠**事后补偿**覆盖所有时序，且不需要任何 preset 声明依赖：
+`internal/config` 是加载期 hook，宿主用 `Promise.all` 并行创建 preset 行，时序不定——某 preset 的 `compaction-basic` 可能在本插件监听器注册前完成首次解析。插件以**事后补偿**覆盖所有时序，不需要任何 preset 声明依赖：
 
 - **增量发现**：监听 `internal/plugin`（每个 fiber 创建时）与 `internal/status`（fiber 状态跃迁时），两者都以 `{ global: true }` 注册，因此能观察到 preset 隔离作用域内的引擎 fiber；
 - **全量兜底**：`apply()` 时遍历 `ctx.registry.values() → runtime.fibers`，识别所有此刻已挂载的引擎——覆盖"插件比引擎晚加载"的情况。`internal/plugin` 事件则覆盖相反时序；

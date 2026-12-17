@@ -2,6 +2,18 @@
 
 本文件记录用户可见的变更。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.2.7] - 2026-12-17
+
+### 改进
+
+- 注入改为按引擎身份匹配并自带**引擎自发现补偿**：新增 `internal/plugin` / `internal/status`（均 global）监听与 `ctx.registry.values() → runtime.fibers` 全量枚举，对已挂载或状态跃迁的 `compaction-basic` 引擎调用 `update(raw, true)` 重跑注入瀑布（`WeakSet` 去重防自激）。任何挂载官方压缩后端的 preset 都自动生效，无需 preset 声明加载顺序依赖。
+- `server/cordis.patch.yml` 简化为单行 `insert`，不再对任何 preset 声明注入依赖；文档、注释同步为对当前设计的正向陈述，变更沿革只保留在本文件。
+
+### 验证
+
+- 74 项离线测试 + 20 项静态门禁全绿。
+- 真实宿主 DSH 0.3.0-rc.3 上 `verify:host` 12 项检查全过（web 10 + headless 2）；三组受控实验分别确认完整注入、事件补偿、以及纯晚加载场景下 registry 枚举兜底均生效，5 个引擎实例最终配置都含注入策略。
+
 ## [0.2.6] - 2026-12-17
 
 ### 改进

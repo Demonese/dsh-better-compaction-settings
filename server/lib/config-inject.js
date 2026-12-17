@@ -5,8 +5,8 @@
  * resolves its config. We cannot reach the `compaction-basic` row through
  * profile/bundle patches (it lives inside an agent preset's `config.plugins`,
  * which patch layers only address by top-level id), so we rewrite the resolved
- * tree in memory instead. This is the same mechanism the host's own plugin
- * ecosystem uses for engine gates.
+ * tree in memory. Patch layers stay untouched and every change is confined to
+ * this plugin's own waterfall return value.
  *
  * Invariants:
  * - Never writes `fiber.config` or any patch file. Only the waterfall's return

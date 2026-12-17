@@ -8,9 +8,9 @@
  *     engine, so a preset that resolves before our listener is still covered;
  *  3. one exact `webServer` route exposing describe / replace / preview RPC.
  *
- * No load-order gate and no patch dependency on any preset: injection works for
- * every preset that mounts the shipped backend, without the preset declaring
- * anything about this plugin. Nothing here writes `cordis.patch.yml`, a profile
+ * Injection matches by engine identity and works for every preset that mounts
+ * the shipped backend, without the preset declaring anything about this plugin.
+ * Nothing here writes `cordis.patch.yml`, a profile
  * manifest, `fiber.config`, or any other host-owned configuration file. An
  * `update(raw, true)` suppresses `internal/commit`, so a reload never persists
  * to a patch file. Uninstalling removes the waterfall and the route; the engine
