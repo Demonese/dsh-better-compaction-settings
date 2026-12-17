@@ -85,6 +85,22 @@ npm run verify:host -- \
 | `describe` | 旧宿主进程尚未加载新的 host 侧代码，不返回 `upstreamDefaults`，client 兜底常量生效——这正是兜底要覆盖的场景 |
 | 控制台 | 零错误 |
 
+## 摘要模型合并选择器的浏览器复验（0.1.4）
+
+参考官方「子智能体默认模型」的下拉交互，把 `summarizationProvider` / `summarizationModel` 两个输入框合并为一个分组选择器。在**未重启**的常驻 `web` 宿主上刷新浏览器（宿主按内容重算 client bundle 的 `rev`）复验：
+
+| 检查 | 结果 |
+| --- | --- |
+| 全局默认区 | 只剩 7 个标量输入框 + 1 个 `Summary model` 下拉框；不存在两个分开的 provider/model 输入框 |
+| 默认项文案 | `default: inherits conversation model`（中文为 `默认 继承对话模型`），取代 `empty = inherit` |
+| 下拉选项 | `optgroup` 为 `DeepSeek API`，其下 `DeepSeek-V4.1-Flash` / `DeepSeek-V4-Pro`，末项 `Custom…`；数据来自 `ctx.get('remote.models').catalog()`，未声明 `inject`，服务缺失也不会白屏 |
+| 选中一个目录模型 | 下拉值变为 `["deepseek-official","deepseek-v4-pro"]`，选中项 `DeepSeek-V4-Pro`，未出现自定义文本框 |
+| 选择 `Custom…` | 下拉保持 `custom`，出现**一个** `default: inherits conversation model` 为 placeholder 的文本框；输入 `my-provider/my-model` 后新增「Saved but currently unavailable」分组并保留该项，不回退到继承 |
+| 点「Reload (discard unsaved changes)」 | 恢复继承态，输入框总数回到 9（7 个标量字段 + 2 个预算预览输入），未改动落盘配置 |
+| 其它空字段提示 | `empty = use default`（`retainTokens`）、`default 0.8` / `default 0.16` / `default 65536` / `default 1` |
+
+同时 `npm run verify:host -- --headless` 的 11 项宿主检查全绿，确认 client half 仍能进入 boot roster、RPC 与注入链路未受影响。
+
 ## 未覆盖的部分
 
 - 没有在真实 provider 上触发一次完整的压缩事务（需要长会话与真实计费/上下文窗口）。已验证的是「策略确实进入 `BasicCompactionEngine` 的构造配置」这一决定性前提，以及宿主能正常用 mock LLM 完成一次 agent 任务。

@@ -149,15 +149,27 @@ test('every function component in the render tree renders with its props', async
 test('empty global fields advertise the authoritative upstream default', async () => {
   const { section, resetHooks } = await buildSection();
   const fields = fieldNodes(render(section, resetHooks));
-  assert.equal(fields.length, 9, 'all nine global fields are rendered');
+  // Seven scalar fields plus ONE combined summarization-route selector.
+  assert.equal(fields.length, 8, 'seven scalar fields plus one summarization selector');
   const byKey = key => fields.find(node => node.props.fieldKey === key);
   assert.equal(byKey('thresholdRatio').props.placeholder, '默认 0.8');
   assert.equal(byKey('headroomTokens').props.placeholder, '默认 65536');
   assert.equal(byKey('retainRatio').props.placeholder, '默认 0.16');
   assert.equal(byKey('compactionRetries').props.placeholder, '默认 1');
-  // No meaningful default exists for these: fall back to the inherit label.
-  assert.equal(byKey('retainTokens').props.placeholder, '留空 = 继承');
-  assert.equal(byKey('summarizationProvider').props.placeholder, '留空 = 继承');
+  // No meaningful default exists here: fall back to the generic label.
+  assert.equal(byKey('retainTokens').props.placeholder, '留空 = 使用默认');
+  // Regression: provider/model were two coupled text boxes with a weird
+  // "留空 = 继承" placeholder; now they are one grouped selector.
+  assert.equal(byKey('summarizationProvider'), undefined);
+  assert.equal(byKey('summarizationModel'), undefined);
+  const selector = byKey('summarizationRoute');
+  assert.ok(selector, 'summarization route selector missing');
+  assert.deepEqual(selector.props.route, { provider: '', model: '', mode: '', text: '' });
+  assert.equal(selector.props.inheritLabel, '默认 继承对话模型');
+  const rendered = flatten(selector.type(selector.props));
+  assert.equal(rendered.find(node => node?.type === 'select')?.props.value, '');
+  assert.equal(rendered.filter(node => node?.type === 'input').length, 0, 'no text input while inheriting');
+  assert.equal(rendered.filter(node => node?.type === 'option')[0].children[0], '默认 继承对话模型');
 });
 
 test('per-model rows advertise the inherited value and respect mutual exclusion', async () => {
@@ -178,4 +190,110 @@ test('per-model rows advertise the inherited value and respect mutual exclusion'
   // Global defaults still show upstream defaults, not the staged value.
   const globals = fields.filter(node => String(node.props.placeholder).startsWith('默认'));
   assert.equal(globals.find(node => node.props.fieldKey === 'thresholdRatio').props.placeholder, '默认 0.8');
+});
+
+const CATALOG = {
+  groups: [{
+    id: 'deepseek-official',
+    name: 'DeepSeek API',
+    models: [
+      { id: 'deepseek-v4-flash', name: 'DeepSeek-V4.1-Flash' },
+      { id: 'deepseek-v4-pro', name: 'DeepSeek-V4-Pro' },
+    ],
+  }],
+  status: 'ready',
+  error: null,
+};
+
+test('summarization selector is one grouped control driven by the model catalog', async () => {
+  const { section, resetHooks } = await buildSection({ 8: CATALOG });
+  const selector = fieldNodes(render(section, resetHooks))
+    .find(node => node.props.fieldKey === 'summarizationRoute');
+  assert.ok(selector);
+  assert.equal(selector.props.inheritLabel, '默认 继承对话模型');
+  const rendered = flatten(selector.type(selector.props));
+  const groups = rendered.filter(node => node?.type === 'optgroup');
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].props.label, 'DeepSeek API');
+  const options = rendered.filter(node => node?.type === 'option');
+  assert.equal(options.length, 4, 'inherit + two catalog models + custom');
+  assert.equal(options[0].children[0], '默认 继承对话模型');
+  assert.equal(options[1].children[0], 'DeepSeek-V4.1-Flash');
+  assert.equal(options[1].props.title, 'DeepSeek API · deepseek-official/deepseek-v4-flash');
+  assert.equal(options[3].children[0], '自定义…');
+  assert.equal(rendered.filter(node => node?.type === 'input').length, 0);
+  // Selecting one option stages the exact provider/model pair.
+  const calls = [];
+  const own = flatten(selector.type({ ...selector.props, onChange: route => calls.push(route) }));
+  own.find(node => node?.type === 'select')
+    .props.onChange({ target: { value: options[2].props.value } });
+  assert.deepEqual(calls, [{ provider: 'deepseek-official', model: 'deepseek-v4-pro', mode: '', text: '' }]);
+  own.find(node => node?.type === 'select')
+    .props.onChange({ target: { value: '' } });
+  assert.deepEqual(calls[1], { provider: '', model: '', mode: '', text: '' }, 'inherit clears both halves');
+  // "Custom" keeps the text box open with an empty pair.
+  own.find(node => node?.type === 'select')
+    .props.onChange({ target: { value: 'custom' } });
+  assert.deepEqual(calls[2], { provider: '', model: '', mode: 'custom', text: '' });
+});
+
+test('custom route uses one text box with the inherit label as placeholder', async () => {
+  const form = {
+    revision: 0,
+    defaults: {
+      summarizationProvider: 'custom-p', summarizationModel: 'custom-m',
+      summarizationMode: '', summarizationText: 'custom-p/custom-m',
+    },
+    rows: [{ key: 'row-x', provider: 'p', model: 'm', fields: {} }],
+  };
+  const { section, resetHooks } = await buildSection({ 2: form, 8: { groups: [], status: 'unavailable', error: null } });
+  const selectors = fieldNodes(render(section, resetHooks))
+    .filter(node => node.props.fieldKey === 'summarizationRoute');
+  assert.equal(selectors.length, 1, 'collapsed rows do not show the advanced selector');
+  assert.deepEqual(selectors[0].props.route,
+    { provider: 'custom-p', model: 'custom-m', mode: '', text: 'custom-p/custom-m' });
+  const rendered = flatten(selectors[0].type(selectors[0].props));
+  assert.equal(rendered.find(node => node?.type === 'select')?.props.value, 'custom');
+  const input = rendered.find(node => node?.type === 'input');
+  assert.ok(input);
+  assert.equal(input.props.value, 'custom-p/custom-m');
+  assert.equal(input.props.placeholder, '默认 继承对话模型');
+  assert.equal(rendered.filter(node => node?.type === 'optgroup')[0].props.label, '已保存但当前不可用');
+});
+
+test('expanded rows label the inherited summarization route explicitly', async () => {
+  const form = {
+    revision: 0,
+    defaults: { summarizationProvider: 'custom-p', summarizationModel: 'custom-m' },
+    rows: [{ key: 'row-x', provider: 'p', model: 'm', fields: {} }],
+  };
+  const { section, resetHooks } = await buildSection({ 2: form, 5: { 'row-x': true }, 8: CATALOG });
+  const selectors = fieldNodes(render(section, resetHooks))
+    .filter(node => node.props.fieldKey === 'summarizationRoute');
+  assert.equal(selectors.length, 2, 'global defaults and the expanded row');
+  assert.equal(selectors[0].props.inheritLabel, '默认 继承对话模型');
+  assert.equal(selectors[1].props.inheritLabel, '继承 custom-p/custom-m');
+});
+
+test('pure route/catalog helpers keep the wire format exact', async () => {
+  const { module } = await loadClient();
+  const h = module.__test;
+  const key = h.routeValue('deepseek-official', 'deepseek-v4-pro');
+  assert.deepEqual(h.parseRouteValue(key), { provider: 'deepseek-official', model: 'deepseek-v4-pro' });
+  assert.equal(h.parseRouteValue('not-json'), null);
+  assert.deepEqual(h.parseCustomRoute('deepseek-official/deepseek-v4-flash'),
+    { provider: 'deepseek-official', model: 'deepseek-v4-flash' });
+  assert.deepEqual(h.parseCustomRoute(''), { provider: '', model: '' });
+  assert.deepEqual(h.summarizationRoute({ summarizationProvider: ' p ', summarizationModel: ' m ',
+    summarizationMode: 'custom', summarizationText: 'p/m' }),
+  { provider: 'p', model: 'm', mode: 'custom', text: 'p/m' });
+  const normalized = h.normalizeCatalog({
+    ok: true,
+    value: { groups: [{ id: 'p', name: '', models: [{ id: 'm' }, null] }, { id: 'empty', name: 'E', models: [] }] },
+  });
+  assert.equal(normalized.status, 'ready');
+  assert.equal(normalized.groups.length, 1);
+  assert.equal(normalized.groups[0].name, 'p');
+  assert.deepEqual(normalized.groups[0].models, [{ id: 'm', name: 'm' }]);
+  assert.equal(h.normalizeCatalog({ ok: false, error: { message: 'no catalog' } }).status, 'error');
 });

@@ -36,7 +36,7 @@ dsh plugin --profile web add dsh-better-compaction-settings
 打开 **设置 → 压缩参数**（或插件详情页）：
 
 1. 「全局默认策略」里填需要覆盖的字段，留空沿用官方默认；空输入框的灰色文字直接显示该字段实际生效的默认值（如 `默认 0.8`），不用查表。
-2. 「按模型覆盖」里添加行，填 `Provider` / `Model` 和要覆盖的字段；空字段显示它将会继承的值（如 `继承 0.42`），「高级字段」展开可编辑全部 9 个参数。
+2. 「按模型覆盖」里添加行，填 `Provider` / `Model` 和要覆盖的字段；空字段显示它将会继承的值（如 `继承 0.42`），「高级字段」展开可编辑全部 9 个参数。展开后「摘要模型」是一个按供应商分组的下拉框，默认项为 `默认 继承对话模型`。
 3. 「预算预览」选目标、填上下文窗口，点「计算」查看阈值。
 4. 点「保存」。成功后显示修订号；若未检测到运行中的官方引擎，会提示重启 DSH 后生效。
 
@@ -48,7 +48,7 @@ dsh plugin --profile web add dsh-better-compaction-settings
 | `headroomTokens` | `65536` | 输出预留之外的额外压力余量 |
 | `retainRatio` | `0.16` | 逐字保留近期历史占 `W − O` 的比例；与 `retainTokens` 互斥 |
 | `retainTokens` | — | 逐字保留的绝对预算 |
-| `summarizationProvider` / `summarizationModel` | `''` | 摘要目标，必须成对设置；留空跟随会话模型 |
+| `summarizationProvider` / `summarizationModel` | `''` | 摘要目标，必须成对设置；留空跟随会话模型。设置页里是**一个**分组下拉框，默认项写明「默认 继承对话模型」 |
 | `maxTokens` | `headroomTokens` | 摘要输出上限 |
 | `compactionRetries` | `1` | 压力仍高于阈值时的额外尝试 |
 | `maxOverflowRetries` | `1` | 已确认上下文溢出后的最大重试 |

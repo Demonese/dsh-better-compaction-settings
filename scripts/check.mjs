@@ -83,6 +83,15 @@ check('client i18n keys', () => {
   assert(!/require\('@deepseek-ai\//.test(client), 'client half must not require Harness Client packages');
 });
 
+check('client summarization selector stays one grouped control', () => {
+  const client = read('lib/client.js');
+  assert(/h\('optgroup'/.test(client), 'provider/model catalog must be grouped');
+  assert(/t\('summarizationInherit'\)/.test(client), 'inherit label missing');
+  assert(/summarizationInherit: '默认 继承对话模型'/.test(client), 'requested default label drifted');
+  assert(!/fieldKey:\s*'(summarizationProvider|summarizationModel)'/.test(client),
+    'summarization provider/model must not be rendered as two separate inputs');
+});
+
 check('client fallback defaults match upstream schema', () => {
   const blockOf = (text, name) => {
     const match = text.match(new RegExp(`${name}\\s*=\\s*Object\\.freeze\\(\\s*\\{([\\s\\S]*?)\\}\\s*\\)`));
