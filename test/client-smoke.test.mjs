@@ -56,10 +56,10 @@ async function loadClient(stateOverrides = {}) {
   };
   try {
     // Cache-bust so repeated loads in the same process still register.
-    const url = new URL('../lib/client.js', import.meta.url);
+    const url = new URL('../client/lib/client.js', import.meta.url);
     await import(`${url.href}?smoke=${Date.now()}`);
     assert.ok(spec, 'module loader was not called');
-    assert.equal(spec.id, 'dsh-better-compaction-settings');
+    assert.equal(spec.id, 'dsh-better-compaction-settings-client');
     const module = spec.factory(name => {
       assert.equal(name, 'react', 'client half may only require react');
       return React;

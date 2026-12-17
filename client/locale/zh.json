@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "更顺手的压缩参数 · 设置页",
+    "description": "提供按 provider/model 定制压缩参数的设置界面；需要同时安装服务端插件 dsh-better-compaction-settings。"
+  }
+}

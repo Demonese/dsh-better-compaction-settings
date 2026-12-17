@@ -9,8 +9,8 @@ import {
   readPolicyStore,
   validateWriteRequest,
   writePolicyStore,
-} from '../lib/policy-store.js';
-import { CONFIG_VERSION } from '../lib/policy-schema.js';
+} from '../server/lib/policy-store.js';
+import { CONFIG_VERSION } from '../server/lib/policy-schema.js';
 
 function withTemp(fn) {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-bcs-'));

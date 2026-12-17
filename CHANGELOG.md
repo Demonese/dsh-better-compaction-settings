@@ -2,6 +2,24 @@
 
 本文件记录用户可见的变更。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.2.0] - 2026-12-17
+
+### 架构
+
+- 拆分为**两个独立插件包**，同一仓库内对等存放，根 `package.json` 变为私有 workspace 容器：
+  - `server/`：包名仍为 `dsh-better-compaction-settings`，只含 host half（`lib/*.js`）、`cordis.patch.yml`、display locale；不再声明 `dsh.client`、不再导出 `./client`。
+  - `client/`：新包 `dsh-better-compaction-settings-client`，含 `lib/client.js`、`index.js`（空壳 host companion）、`cordis.patch.yml`（只 insert 一行给 Loader entry）、display locale 与 `dsh.client` 声明。
+- 客户端插件**依赖 Harness Client**：`dsh.client.inject` 显式列出 `@deepseek-ai/dsh-client-ui-settings`、`-plugin-manager`、`-primitives`、`-slots`、`-theme`，由 boot graph 保证官方控件/服务的 factory 先就绪；这些包属于 `PLATFORM_MODULES` baseline，`require('<pkg>/client')` 无需额外声明。
+- 客户端插件**依赖服务端插件**：`peerDependencies` 声明 `dsh-better-compaction-settings`，运行期通过 `/plugins/dsh-better-compaction-settings/rpc` 访问其配置；服务端包名与 RPC 路径保持不变，落盘配置与 wire 格式完全兼容。
+- 客户端 bundle 的 `__ModuleLoader__` id 改为新包名；服务端 gate、注入逻辑与 preset `inject` 依赖未动。
+
+> 本轮只做拆分，样式改造留到下一步。后续样式优先级：官方控件 → 官方 style token → 自定义样式。
+
+### 验证
+
+- `npm test` / `npm run check` / `npm run verify:host` 全部改为按两包结构检查；新增「两包独立声明」「客户端依赖 Harness Client 与服务端插件」「两个 patch 都保持增量」门禁。
+- 详见 [宿主验证](docs/verification.md)。
+
 ## [0.1.6] - 2026-12-17
 
 ### 改进

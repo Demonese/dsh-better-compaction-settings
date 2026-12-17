@@ -19,27 +19,35 @@ npm run pack:release
 
 `npm run check` 覆盖：
 
-1. `lib/*.js` 语法；
-2. `package.json` 的 `main` / `exports` / `files` / `dsh` 声明与实际文件一致；
-3. `locale/zh.json` 与 `locale/en.json` 的 `meta` 键一致；
-4. `lib/client.js` 的 zh/en 字典键一致，且所有 `t('key')` 都有对应词条；client half 不得 `require` 任何 Harness Client 包；
-5. `cordis.patch.yml` 保持增量形态（含 `insert` 与 gate 依赖，**不含 `config:` 块**，不改写官方后端行）；
-6. 所有 Markdown 相对链接可达；
-7. `package.json` 版本与 `CHANGELOG.md` 一致；
-8. 发布文件无私钥 / 令牌模式。
+1. `server/lib/*.js` 与 `client/lib/*.js` 语法，以及 `client/index.js`；
+2. 两个包 `package.json` 的 `main` / `exports` / `files` / `dsh` 声明与实际文件一致；服务端不得声明 `dsh.client` 或导出 `./client`；
+3. 两个包各自 `locale/zh.json` 与 `locale/en.json` 的 `meta` 键一致；
+4. `client/lib/client.js` 的 zh/en 字典键一致、所有 `t('key')` 有词条；`require()` 只允许 `react` 与 `dsh.client.inject` 中声明的 Harness Client 包；
+5. 两个 `cordis.patch.yml` 都保持增量形态（服务端含 `insert` 与 gate 依赖，客户端只 `insert` 一行；**不含 `config:` 块**，不改写官方后端行）；
+6. 客户端插件依赖声明：`dsh.client.inject` 含 Harness Client 包、`peerDependencies` 含服务端插件、bundle id 与包名一致、RPC 指向服务端路由；
+7. 所有 Markdown 相对链接可达；
+8. 根 / `server` / `client` 三份版本一致且与 `CHANGELOG.md` 相符；
+9. 发布文件无私钥 / 令牌模式。
 
-第 5 条是本项目的核心约束门禁：它防止有人图省事把 preset 配置抄进 patch。
+第 5、6 条是拆分后的核心约束门禁：既防止把 preset 配置抄进 patch，也防止两个插件退回单包结构。
 
 ## 目录
 
 ```
-lib/                      运行源码（宿主 + 浏览器 half）
-locale/                   插件描述 i18n
-cordis.patch.yml          插件组合包入口（仅 insert + inject）
-scripts/check.mjs         静态门禁
-test/                     node:test 离线回归
-docs/                     架构、配置、开发文档
-.github/workflows/ci.yml  Linux / Windows CI
+package.json                 私有 workspace 容器
+server/                      服务端插件（可独立 npm pack）
+  lib/                       host half 运行源码
+  locale/                    服务端插件描述 i18n
+  cordis.patch.yml           insert + preset inject 依赖
+client/                      客户端插件（可独立 npm pack）
+  index.js                   空壳 host companion
+  lib/client.js              browser half
+  locale/                    客户端插件描述 i18n
+  cordis.patch.yml           只 insert 一行 Loader entry
+scripts/                     静态门禁、打包、真实宿主验证
+test/                        node:test 离线回归
+docs/                        架构、配置、开发、验证文档
+.github/workflows/ci.yml     Linux / Windows CI
 ```
 
 ## 测试约定
@@ -52,8 +60,8 @@ docs/                     架构、配置、开发文档
 
 ## 改代码时
 
-- 任何 `lib/*.js` 改动都要同步测试，并跑 `npm test && npm run check`。
-- 字段形状或校验规则变更要同步 `lib/policy-schema.js`、`lib/client.js` 字典与 `docs/configuration.md`，并核对宿主 `packages/compaction/compaction-basic/src/config.ts` 的当前规则。
+- 任何 `server/lib/*.js` 或 `client/lib/client.js` 改动都要同步测试，并跑 `npm test && npm run check`。
+- 字段形状或校验规则变更要同步 `server/lib/policy-schema.js`、`client/lib/client.js` 字典与 `docs/configuration.md`，并核对宿主 `packages/compaction/compaction-basic/src/config.ts` 的当前规则。
 - 新增 UI 文案必须同时加进 `dictionaries.zh` / `dictionaries.en`（键集合必须一致）。
 - 宿主 API 一律可选调用 + 降级告警，不能因为某个服务缺席让插件加载失败。
 - `internal/config` 监听器必须先 `next()` 再改写，且不得写 `fiber.config`。
@@ -62,13 +70,14 @@ docs/                     架构、配置、开发文档
 
 ## 发布顺序
 
-1. 改 `package.json` 版本与 `CHANGELOG.md`（`npm run check` 会核对两者）。
+1. 同步改根 / `server` / `client` 三份 `package.json` 版本与 `CHANGELOG.md`（`npm run check` 会核对）。
 2. `npm test && npm run check`。
-3. `npm run pack:release` 生成 `dist/dsh-better-compaction-settings-<version>.tgz`，按 `package.json.files` 白名单打包。
+3. `npm run pack:release` 生成两个 tgz：`dist/dsh-better-compaction-settings-<version>.tgz` 与 `dist/dsh-better-compaction-settings-client-<version>.tgz`，各按自己的 `files` 白名单打包。
 4. 提交并打 `v<version>` 标签；CI 在 Linux / Windows 上跑同样的门禁。
 
-也可手动安装本地包验证：
+也可手动安装两个本地包验证：
 
 ```bash
-dsh plugin --profile web add /absolute/path/dsh-better-compaction-settings-0.1.6.tgz
+dsh plugin --profile web add /absolute/path/dsh-better-compaction-settings-0.2.0.tgz
+dsh plugin --profile web add /absolute/path/dsh-better-compaction-settings-client-0.2.0.tgz
 ```

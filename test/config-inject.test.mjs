@@ -5,7 +5,7 @@ import {
   dedupeModelPolicies,
   injectPolicyIntoConfig,
   isBasicEngineRow,
-} from '../lib/config-inject.js';
+} from '../server/lib/config-inject.js';
 
 const document = {
   version: 1,

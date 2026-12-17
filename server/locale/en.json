@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Better compaction settings · Server",
+    "description": "Plugin-owned config file, RPC and load-time config injection for per-provider/model compaction policies. No preset or patch config is rewritten. The Settings page lives in dsh-better-compaction-settings-client."
+  }
+}

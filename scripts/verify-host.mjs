@@ -26,8 +26,8 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writePolicyStore } from '../lib/policy-store.js';
-import { RPC_PATH } from '../lib/rpc.js';
+import { writePolicyStore } from '../server/lib/policy-store.js';
+import { RPC_PATH } from '../server/lib/rpc.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const results = [];
@@ -80,13 +80,17 @@ const POLICIES = {
   modelPolicies: [{ provider: 'deepseek-official', model: 'deepseek-flash', thresholdRatio: 0.31, retainTokens: 900 }],
 };
 
-function patchFor(pluginEntry, probePath) {
+function patchFor(pluginEntry, clientEntry, probePath) {
   return [
     '- insert:',
     `    - id: better-compaction-settings`,
     `      name: ${pluginEntry}`,
     `      config:`,
     `        file: POLICIES_FILE`,
+    // The client-only bundle needs its own Loader entry so the client-modules
+    // scanner discovers its dsh.client declaration and serves ./client.
+    `    - id: better-compaction-settings-client`,
+    `      name: ${clientEntry}`,
     `    - id: verify-probe`,
     `      name: ${probePath}`,
     ...['preset-standard', 'preset-ptc', 'preset-minimal', 'preset-cordis'].flatMap(id => [
@@ -167,11 +171,12 @@ async function main() {
   const home = options.home ?? join(tmp, 'home');
   const policies = join(tmp, 'policies.json');
   const probePath = join(tmp, 'verify-probe.mjs');
-  const pluginEntry = join(root, 'lib', 'index.js');
+  const pluginEntry = join(root, 'server', 'lib', 'index.js');
+  const clientEntry = join(root, 'client', 'index.js');
   writePolicyStore(POLICIES, policies);
   writeFileSync(probePath, PROBE);
   const patch = join(tmp, 'verify.patch.yml');
-  writeFileSync(patch, patchFor(pluginEntry, probePath).replace('POLICIES_FILE', policies));
+  writeFileSync(patch, patchFor(pluginEntry, clientEntry, probePath).replace('POLICIES_FILE', policies));
   const headlessPatch = join(tmp, 'headless.patch.yml');
   writeFileSync(headlessPatch, [
     '- insert:',
@@ -240,9 +245,20 @@ async function main() {
     check('rpc: cross-site writes are refused', () => assert.equal(crossSite.status, 403));
 
     const index = await request(`${url}/`, {}, cookie);
-    check('client: boot manifest lists the client half', () => {
-      assert.ok(index.text.includes('dsh-better-compaction-settings/client.js'), 'client.js missing from index');
-      assert.ok(index.text.includes('"id":"dsh-better-compaction-settings"'), 'client roster entry missing');
+    check('client: boot manifest lists the separate client plugin', () => {
+      assert.ok(index.text.includes('dsh-better-compaction-settings-client'), 'client plugin missing from index');
+      assert.ok(index.text.includes('"id":"dsh-better-compaction-settings-client"'), 'client roster entry missing');
+    });
+    // The combo route is `plugins/??<id>/client.js&rev=<hash>`; read the exact
+    // reference out of the index instead of guessing its query string.
+    const bundleRef = (index.text.match(/[^"'\s<>]*dsh-better-compaction-settings-client\/client\.js[^"'\s<>]*/) ?? [])[0];
+    const clientBundle = bundleRef
+      ? await request(`${url}/${bundleRef.replaceAll('&amp;', '&')}`, {}, cookie)
+      : null;
+    check('client: browser bundle is served from the client plugin', () => {
+      assert.ok(bundleRef, 'client.js URL missing from index');
+      assert.equal(clientBundle.status, 200, `status ${clientBundle.status}`);
+      assert.ok(clientBundle.text.includes('settings.section'), 'settings.section registration missing');
     });
 
     if (options.headless) {

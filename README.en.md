@@ -6,6 +6,15 @@ DeepSeek Harness's shipped backend `@deepseek-ai/dsh-compaction-basic` accepts e
 
 This plugin keeps those parameters in a **plugin-owned config file** and exposes a Settings page to edit them. At load time it injects them into the shipped backend via Cordis's global `internal/config` waterfall. No preset, profile, or patch config is rewritten.
 
+The project is **two independent plugins** in one repository; install both:
+
+| Directory | Package | Role |
+| --- | --- | --- |
+| `server/` | `dsh-better-compaction-settings` | Host half: config store, RPC, `internal/config` injection, gate |
+| `client/` | `dsh-better-compaction-settings-client` | Browser half: settings page, i18n, model catalog |
+
+The client plugin declares its Harness Client package dependencies through `dsh.client.inject` (so the boot graph materializes official controls/services first), peer-depends on the server plugin, and only talks to the server plugin's RPC route. The root `package.json` is a private workspace container with dev/verification scripts only.
+
 ## What it does
 
 - Per-model overrides with exact `provider + model` matching; unlisted models inherit the global defaults.
@@ -21,9 +30,10 @@ Requires DeepSeek Harness `>=0.2.2-rc.1 <1.0.0-0` and Node.js `>=22`.
 
 ```bash
 dsh plugin --profile web add dsh-better-compaction-settings
+dsh plugin --profile web add dsh-better-compaction-settings-client
 ```
 
-The bundled `cordis.patch.yml` only inserts one row and declares `inject` dependencies on the four shipped preset rows; it never copies their `config`.
+Both patches stay incremental: `server/cordis.patch.yml` only inserts one row and declares `inject` dependencies on the four shipped preset rows (never copying their `config`); `client/cordis.patch.yml` inserts a single row to give the client-modules scanner a Loader entry.
 
 ## Usage
 
@@ -73,7 +83,7 @@ Settings page --POST /plugins/dsh-better-compaction-settings/rpc--> policies.jso
                                                                               +--> compaction-basic row's config.modelPolicies
 ```
 
-Because `internal/config` is a load-time hook and preset rows are created concurrently, the plugin provides a gate service that `cordis.patch.yml` adds to the preset rows' `inject` list. Injection only changes the waterfall's return value, never `fiber.config`, so repeated resolution cannot accumulate overrides. See [Architecture](docs/architecture.md).
+Because `internal/config` is a load-time hook and preset rows are created concurrently, the server plugin provides a gate service that `server/cordis.patch.yml` adds to the preset rows' `inject` list. Injection only changes the waterfall's return value, never `fiber.config`, so repeated resolution cannot accumulate overrides. See [Architecture](docs/architecture.md).
 
 ## Limitations
 

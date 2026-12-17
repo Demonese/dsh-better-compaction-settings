@@ -1,6 +1,9 @@
 /**
  * Static project gate. No dependencies, no network, no DSH installation.
  * Run with `npm run check`.
+ *
+ * The repository is a workspace container holding two independently packable
+ * plugins: `server/` (host half) and `client/` (browser half).
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -8,6 +11,8 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const SERVER = 'server';
+const CLIENT = 'client';
 const failures = [];
 const checks = [];
 
@@ -25,47 +30,102 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+function equal(actual, expected, message) {
+  assert(Object.is(actual, expected), `${message}: ${String(actual)} !== ${String(expected)}`);
+}
+
+function deepEqual(actual, expected, message) {
+  assert(JSON.stringify(actual) === JSON.stringify(expected), message);
+}
+
 function read(path) {
   return readFileSync(join(root, path), 'utf8');
+}
+
+function pkg(dir) {
+  return JSON.parse(read(`${dir}/package.json`));
 }
 
 function list(dir, suffix) {
   return readdirSync(join(root, dir)).filter(name => name.endsWith(suffix)).sort();
 }
 
-check('lib/*.js syntax', () => {
-  for (const file of list('lib', '.js')) {
-    execFileSync(process.execPath, ['--check', join(root, 'lib', file)], { stdio: 'pipe' });
+/** Verify one package's main/exports/files paths against its own directory. */
+function entryPoints(dir) {
+  const manifest = pkg(dir);
+  assert(manifest.type === 'module', `${dir}: type must be module`);
+  assert(manifest.main && existsSync(join(root, dir, manifest.main)), `${dir}: main missing: ${manifest.main}`);
+  for (const [key, value] of Object.entries(manifest.exports ?? {})) {
+    if (key.includes('*')) continue;
+    assert(existsSync(join(root, dir, value)), `${dir}: exports["${key}"] missing: ${value}`);
   }
+  for (const entry of manifest.files ?? []) {
+    assert(existsSync(join(root, dir, entry)), `${dir}: files entry missing: ${entry}`);
+  }
+  assert(manifest.dsh?.bundle?.patch === './cordis.patch.yml', `${dir}: dsh.bundle.patch must be ./cordis.patch.yml`);
+}
+
+check('lib/*.js syntax', () => {
+  for (const dir of [SERVER, CLIENT]) {
+    for (const file of list(`${dir}/lib`, '.js')) {
+      execFileSync(process.execPath, ['--check', join(root, dir, 'lib', file)], { stdio: 'pipe' });
+    }
+  }
+  execFileSync(process.execPath, ['--check', join(root, CLIENT, 'index.js')], { stdio: 'pipe' });
 });
 
-check('package.json entry points', () => {
-  const pkg = JSON.parse(read('package.json'));
-  assert(pkg.type === 'module', 'type must be module');
-  assert(pkg.main && existsSync(join(root, pkg.main)), `main missing: ${pkg.main}`);
-  for (const [key, value] of Object.entries(pkg.exports ?? {})) {
-    if (key.includes('*')) continue;
-    assert(existsSync(join(root, value)), `exports["${key}"] missing: ${value}`);
-  }
-  for (const entry of pkg.files ?? []) {
-    assert(existsSync(join(root, entry)), `files entry missing: ${entry}`);
-  }
-  assert(pkg.dsh?.bundle?.patch === './cordis.patch.yml', 'dsh.bundle.patch must be ./cordis.patch.yml');
-  assert(pkg.dsh?.client?.platform === 'web', 'dsh.client.platform must be web');
-  assert(pkg.scripts?.test && pkg.scripts?.check, 'test/check scripts required');
+check('two independent plugin packages are declared', () => {
+  const workspace = pkg('.');
+  assert(workspace.private === true, 'root must be a private workspace container');
+  deepEqual(workspace.workspaces, [SERVER, CLIENT], 'workspaces must be exactly server and client');
+  for (const dir of [SERVER, CLIENT]) entryPoints(dir);
+  const server = pkg(SERVER);
+  const client = pkg(CLIENT);
+  equal(server.name, 'dsh-better-compaction-settings');
+  equal(client.name, 'dsh-better-compaction-settings-client');
+  equal(server.version, client.version, 'both plugins must ship the same version');
+  equal(server.dsh.client, undefined, 'server plugin must not declare a client half');
+  equal(server.exports['./client'], undefined, 'server plugin must not export ./client');
+  equal(client.dsh.client?.platform, 'web', 'client plugin must declare dsh.client.platform web');
+  equal(client.exports['./client'], './lib/client.js', 'client plugin must export ./client');
+  assert(pkg('.').scripts?.test && pkg('.').scripts?.check, 'test/check scripts required');
+});
+
+check('client plugin depends on Harness Client and the server plugin', () => {
+  const client = pkg(CLIENT);
+  const inject = client.dsh?.client?.inject ?? [];
+  for (const name of [
+    '@deepseek-ai/dsh-client-ui-settings',
+    '@deepseek-ai/dsh-client-ui-plugin-manager',
+    '@deepseek-ai/dsh-client-ui-primitives',
+    '@deepseek-ai/dsh-client-ui-slots',
+    '@deepseek-ai/dsh-client-ui-theme',
+  ]) assert(inject.includes(name), `dsh.client.inject missing Harness Client package ${name}`);
+  assert(client.peerDependencies?.['dsh-better-compaction-settings'],
+    'client plugin must peer-depend on the server plugin');
+  assert(/export function apply\(\) \{\}/.test(read('client/index.js')),
+    'client plugin needs an importable empty host companion');
+  const clientBundle = read('client/lib/client.js');
+  assert(/id: 'dsh-better-compaction-settings-client'/.test(clientBundle),
+    'client bundle id must match the client package name');
+  assert(clientBundle.includes("/plugins/dsh-better-compaction-settings/rpc"),
+    'client must talk to the server plugin RPC route');
 });
 
 check('locale dictionaries', () => {
-  const files = list('locale', '.json');
-  assert(files.length >= 2, 'zh/en locale files required');
-  for (const file of files) JSON.parse(read(`locale/${file}`));
-  const zh = JSON.parse(read('locale/zh.json'));
-  const en = JSON.parse(read('locale/en.json'));
-  assert(Object.keys(zh.meta ?? {}).sort().join() === Object.keys(en.meta ?? {}).sort().join(), 'zh/en meta keys differ');
+  for (const dir of [SERVER, CLIENT]) {
+    const files = list(`${dir}/locale`, '.json');
+    assert(files.length >= 2, `${dir}: zh/en locale files required`);
+    for (const file of files) JSON.parse(read(`${dir}/locale/${file}`));
+    const zh = JSON.parse(read(`${dir}/locale/zh.json`));
+    const en = JSON.parse(read(`${dir}/locale/en.json`));
+    assert(Object.keys(zh.meta ?? {}).sort().join() === Object.keys(en.meta ?? {}).sort().join(),
+      `${dir}: zh/en meta keys differ`);
+  }
 });
 
 check('client i18n keys', () => {
-  const client = read('lib/client.js');
+  const client = read('client/lib/client.js');
   const zhStart = client.indexOf('      zh: {');
   const enStart = client.indexOf('      en: {');
   assert(zhStart >= 0 && enStart > zhStart, 'dictionaries.zh / dictionaries.en not found');
@@ -80,11 +140,15 @@ check('client i18n keys', () => {
   const missing = [...new Set(used)].filter(key => !zhKeys.includes(key));
   assert(missing.length === 0, `t() keys missing from dictionaries: ${missing.join(', ')}`);
   assert(/window\.__ModuleLoader__\.load\(/.test(client), 'module loader registration missing');
-  assert(!/require\('@deepseek-ai\//.test(client), 'client half must not require Harness Client packages');
+  // Harness Client baseline modules may be required, but nothing outside that baseline.
+  const requires = [...client.matchAll(/require\('([^']+)'\)/g)].map(match => match[1]);
+  const allowed = new Set(['react', ...(read('client/package.json').match(/"@deepseek-ai\/dsh-client-[a-z-]+"/g) ?? [])
+    .map(value => `${value.slice(1, -1)}/client`)]);
+  for (const spec of requires) assert(allowed.has(spec), `unexpected client require: ${spec}`);
 });
 
 check('client summarization selector stays one grouped control', () => {
-  const client = read('lib/client.js');
+  const client = read('client/lib/client.js');
   assert(/h\('optgroup'/.test(client), 'provider/model catalog must be grouped');
   assert(/t\('summarizationInherit'\)/.test(client), 'inherit label missing');
   assert(/summarizationInherit: '默认 继承对话模型'/.test(client), 'requested default label drifted');
@@ -93,7 +157,7 @@ check('client summarization selector stays one grouped control', () => {
 });
 
 check('per-model rows use one grouped selector', () => {
-  const client = read('lib/client.js');
+  const client = read('client/lib/client.js');
   assert(/fieldKey: 'modelRoute'/.test(client), 'row route selector missing');
   assert(/rowRoute\(row\)/.test(client), 'row route must be derived from staged state');
   assert(!/t\('(providerPlaceholder|modelPlaceholder)'\)/.test(client),
@@ -102,7 +166,7 @@ check('per-model rows use one grouped selector', () => {
 });
 
 check('all configurable row fields stay visible, with Remove in the row footer', () => {
-  const client = read('lib/client.js');
+  const client = read('client/lib/client.js');
   assert(!/BASIC_FIELDS|setExpanded|t\('advanced'\)|t\('basic'\)/.test(client),
     'advanced/common visibility toggle must not come back');
   assert(/renderFields\(row\.fields,[\s\S]{0,240}?ALL_FIELDS/.test(client),
@@ -120,20 +184,27 @@ check('client fallback defaults match upstream schema', () => {
     return match[1].replace(/\s+/g, '');
   };
   assert(
-    blockOf(read('lib/client.js'), 'FALLBACK_UPSTREAM_DEFAULTS')
-      === blockOf(read('lib/policy-schema.js'), 'UPSTREAM_DEFAULTS'),
+    blockOf(read('client/lib/client.js'), 'FALLBACK_UPSTREAM_DEFAULTS')
+      === blockOf(read('server/lib/policy-schema.js'), 'UPSTREAM_DEFAULTS'),
     'client fallback drifted from UPSTREAM_DEFAULTS',
   );
 });
 
-check('cordis.patch.yml stays incremental', () => {
-  const patch = read('cordis.patch.yml');
-  const content = patch.split('\n').filter(line => !line.trimStart().startsWith('#')).join('\n');
-  assert(content.includes('- insert:'), 'missing insert row');
-  assert(content.includes('dsh-better-compaction-settings'), 'plugin row missing');
-  assert(content.includes('betterCompactionSettingsGate'), 'gate dependency missing');
-  assert(!/^\s+config:\s*$/m.test(content), 'patch must not copy a preset config block');
-  assert(!content.includes('@deepseek-ai/dsh-compaction-basic'), 'patch must not rewrite the shipped backend row');
+check('both patches stay incremental', () => {
+  const serverPatch = read('server/cordis.patch.yml');
+  const serverContent = serverPatch.split('\n').filter(line => !line.trimStart().startsWith('#')).join('\n');
+  assert(serverContent.includes('- insert:'), 'server patch missing insert row');
+  assert(serverContent.includes('dsh-better-compaction-settings'), 'server plugin row missing');
+  assert(serverContent.includes('betterCompactionSettingsGate'), 'gate dependency missing');
+  assert(!/^\s+config:\s*$/m.test(serverContent), 'server patch must not copy a preset config block');
+  assert(!serverContent.includes('@deepseek-ai/dsh-compaction-basic'), 'server patch must not rewrite the shipped backend row');
+
+  const clientContent = read('client/cordis.patch.yml').split('\n')
+    .filter(line => !line.trimStart().startsWith('#')).join('\n');
+  assert(clientContent.includes('- insert:'), 'client patch must insert one Loader entry');
+  assert(clientContent.includes('dsh-better-compaction-settings-client'), 'client plugin row missing');
+  assert(!/^\s+config:\s*$/m.test(clientContent), 'client patch must not declare host config');
+  assert(clientContent.split('- insert:').length === 2, 'client patch must contain exactly one insert');
 });
 
 check('documentation links', () => {
@@ -149,9 +220,10 @@ check('documentation links', () => {
 });
 
 check('version consistency', () => {
-  const pkg = JSON.parse(read('package.json'));
-  const changelog = read('CHANGELOG.md');
-  assert(changelog.includes(`## [${pkg.version}]`), `CHANGELOG.md has no ${pkg.version} entry`);
+  const version = pkg(SERVER).version;
+  equal(pkg(CLIENT).version, version);
+  equal(pkg('.').version, version, 'workspace container version drifted');
+  assert(read('CHANGELOG.md').includes(`## [${version}]`), `CHANGELOG.md has no ${version} entry`);
 });
 
 check('no secrets in shipped files', () => {
@@ -160,12 +232,14 @@ check('no secrets in shipped files', () => {
     /\bsk-[A-Za-z0-9]{24,}\b/,
     /\b(api[_-]?key|access[_-]?token)\s*[:=]\s*['"][^'"]{24,}['"]/i,
   ];
-  const shipped = [
-    ...list('lib', '.js').map(f => `lib/${f}`),
-    ...list('locale', '.json').map(f => `locale/${f}`),
-    'cordis.patch.yml', 'package.json', 'README.md', 'README.en.md', 'AGENTS.md', 'CHANGELOG.md',
-  ];
+  const shipped = ['package.json', 'README.md', 'README.en.md', 'AGENTS.md', 'CHANGELOG.md'];
+  for (const dir of [SERVER, CLIENT]) {
+    shipped.push(`${dir}/package.json`, `${dir}/cordis.patch.yml`, `${dir}/index.js`);
+    shipped.push(...list(`${dir}/lib`, '.js').map(f => `${dir}/lib/${f}`));
+    shipped.push(...list(`${dir}/locale`, '.json').map(f => `${dir}/locale/${f}`));
+  }
   for (const file of shipped) {
+    if (!existsSync(join(root, file))) continue;
     const text = read(file);
     for (const pattern of patterns) {
       assert(!pattern.test(text), `${file}: possible secret matching ${pattern}`);

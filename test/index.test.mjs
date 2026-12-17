@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { apply, GATE_SERVICE, name as pluginName } from '../lib/index.js';
-import { RPC_PATH } from '../lib/rpc.js';
-import { writePolicyStore } from '../lib/policy-store.js';
+import { apply, GATE_SERVICE, name as pluginName } from '../server/lib/index.js';
+import { RPC_PATH } from '../server/lib/rpc.js';
+import { writePolicyStore } from '../server/lib/policy-store.js';
 
 function harness() {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-bcs-host-'));

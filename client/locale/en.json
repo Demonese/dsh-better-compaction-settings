@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Better compaction settings · UI",
+    "description": "Settings page for per-model compaction policies; requires the dsh-better-compaction-settings server plugin."
+  }
+}

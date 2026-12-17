@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Better compaction settings",
-    "description": "Tune the shipped context-compaction backend per exact provider/model from a Settings page backed by a plugin-owned config file. No preset or patch config is rewritten, and saving needs no DSH restart."
-  }
-}

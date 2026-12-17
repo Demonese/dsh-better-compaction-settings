@@ -11,7 +11,7 @@ import {
   routeKey,
   validateDocument,
   validatePolicyPatch,
-} from '../lib/policy-schema.js';
+} from '../server/lib/policy-schema.js';
 
 function rejectsWith(fn, code) {
   assert.throws(fn, error => error instanceof PolicyValidationError && error.code === code);

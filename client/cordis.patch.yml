@@ -1,0 +1,6 @@
+# Client-only bundle: one inserted row gives the Loader an entry so the
+# client-modules scanner can discover this package's dsh.client declaration.
+# No host-side services are registered; index.js is an empty companion.
+- insert:
+    - id: better-compaction-settings-client
+      name: dsh-better-compaction-settings-client

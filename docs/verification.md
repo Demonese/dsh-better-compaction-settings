@@ -17,7 +17,7 @@ npm run verify:host -- \
 
 `--headless` 会额外启动脚本内置的一个零依赖 Messages 兼容 mock LLM，并让 `headless` profile 完成一次真实 agent 对话，**不需要任何 provider key、不发起外部网络请求**。`--dsh` 也可用 `DSH_RC3_BIN` 环境变量给出；`--home`、`--port`、`--keep` 分别控制隔离的 `DSH_HOME`、端口与临时目录保留。
 
-脚本生成一个临时 `--patch` overlay（`insert` 两个行：本插件 + 一个临时探针），因此不修改 profile 的 `cordis.patch.yml`，也不安装任何包。探针以 `{ global: true, prepend: true }` 挂在 `internal/config` 最外层，打印每个 `BasicCompactionEngine` fiber 的**最终** effectiveConfig（即已经过内置 `resolveConfig` schema 校验的结果），以及 preset 行树里 `compaction-basic` 行的 `config`。
+脚本生成一个临时 `--patch` overlay（`insert` 三个行：服务端插件 `server/lib/index.js`、客户端插件 `client/index.js`、一个临时探针），因此不修改 profile 的 `cordis.patch.yml`，也不安装任何包。客户端那一行让 client-modules 能发现新包的 `dsh.client` 声明。探针以 `{ global: true, prepend: true }` 挂在 `internal/config` 最外层，打印每个 `BasicCompactionEngine` fiber 的**最终** effectiveConfig（即已经过内置 `resolveConfig` schema 校验的结果），以及 preset 行树里 `compaction-basic` 行的 `config`。
 
 ## 手工验证步骤（等价过程）
 
@@ -25,7 +25,7 @@ npm run verify:host -- \
 2. 用 `--patch` overlay 挂载插件，启动 `dsh --profile web --no-open --port 3099`；从 stdout 取 launch token。
 3. `GET /?token=...` 换 v1 browser Cookie（v2 API Cookie 的 Peer 生命周期绑定单次请求，连续 RPC 要用 v1）。
 4. `POST /plugins/dsh-better-compaction-settings/rpc` 依次调用 `describe` / `preview` / `replace` / 过期 `expectedRevision` / 跨站请求。
-5. 检查首页 `__DSH_BOOT__` 里的 client roster 与 `plugins/??dsh-better-compaction-settings/client.js` 路由。
+5. 检查首页 `__DSH_BOOT__` 里的 client roster（应为 `dsh-better-compaction-settings-client`）与 `plugins/??dsh-better-compaction-settings-client/client.js` combo 路由。
 6. 可选：`DEEPSEEK_BASE_URL=http://127.0.0.1:8000/v1 DEEPSEEK_API_KEY=mock-key dsh --profile headless "Reply briefly."`，用本地 mock 完成一次真实 LLM 调用。
 
 > 环境提示：本工作区设置了 `HTTP_PROXY`，访问 `127.0.0.1` 需带 `NO_PROXY=127.0.0.1,localhost`，否则请求会被代理拦截（表现为 `TRANSPORT: DeepSeek Messages transport failed`）。脚本已自动设置。
@@ -42,7 +42,7 @@ npm run verify:host -- \
 | `replace` | 200，原子写盘（`0o600`），`reload: { restarted: 5, failed: 0, engines: 5 }` |
 | 过期 `expectedRevision` | `conflict` |
 | 跨站 / 非 POST / 非 JSON | 403 / 405 / 415 |
-| client half | 首页 boot manifest 含 `dsh-better-compaction-settings` 条目，`inject` 为 `client-ui-settings` + `client-ui-plugin-manager`；`client.js` 路由 200 且含 `settings.section` |
+| client half | 首页 boot manifest 含 `dsh-better-compaction-settings-client` 条目；combo 路由返回 200 且含 `settings.section`（拆分后由客户端插件提供） |
 | headless 真实对话（mock LLM） | 退出码 0，输出 `MOCK_OK MOCK_OK`，`ENGINE_CONFIG` 含注入策略 |
 | 宿主 stderr | 无 fatal load failure、无告警 |
 
@@ -99,7 +99,7 @@ npm run verify:host -- \
 | 点「Reload (discard unsaved changes)」 | 恢复继承态，输入框总数回到 9（7 个标量字段 + 2 个预算预览输入），未改动落盘配置 |
 | 其它空字段提示 | `empty = use default`（`retainTokens`）、`default 0.8` / `default 0.16` / `default 65536` / `default 1` |
 
-同时 `npm run verify:host -- --headless` 的 11 项宿主检查全绿，确认 client half 仍能进入 boot roster、RPC 与注入链路未受影响。
+同时 `npm run verify:host -- --headless` 的 11 项宿主检查全绿，确认 client half 仍能进入 boot roster、RPC 与注入链路未受影响。（0.2.0 拆分后该脚本增至 12 项，见下文。）
 
 ## 按模型覆盖行的下拉复验（0.1.5）
 
@@ -125,6 +125,21 @@ npm run verify:host -- \
 | 删除按钮位置 | 父容器 `display:flex; justify-content:flex-start; margin-top:12px`，是行卡片最后一个子元素，距行左边框 13px、距行底 13px，即底部左对齐 |
 | 点击 `Remove` | 临时行消失，回到 `No per-model overrides yet.`，revision 仍为 1 |
 | 落盘配置 | 全程未点 Save，`policies.json` 未被改动 |
+
+## 双插件拆分的复验（0.2.0）
+
+拆成 `server/` 与 `client/` 两个独立包后，用隔离 `DSH_HOME` 启动真实 `0.3.0-rc.3` 宿主（`--patch` overlay 里 insert 三行：服务端插件、客户端插件、探针），Firefox 指向该宿主：
+
+| 检查 | 结果 |
+| --- | --- |
+| 设置页导航 | 左侧出现 `Compaction policy`，面板完整渲染：全局默认 7 字段 + `Summary model` 下拉 + 预算预览 + 保存/重载；无白屏 |
+| `window.__DSH_BOOT__.entries` | 只含 `dsh-better-compaction-settings-client` 一条压缩相关 entry（服务端插件不再有 client half）；`url` 为 `plugins/??dsh-better-compaction-settings-client/client.js&rev=6dabbec41bd2` |
+| 该 entry 的 `inject` | 与 `client/package.json` 声明一致：`dsh-client-ui-settings` / `-plugin-manager` / `-primitives` / `-slots` / `-theme`，证明 Harness Client 依赖已进入 boot graph |
+| 浏览器侧 RPC | `POST /plugins/dsh-better-compaction-settings/rpc` 的 `describe` 返回 200、`revision: 1`、`defaults.thresholdRatio: 0.42`，证明客户端插件通过服务端插件路由读写配置 |
+| 新增覆盖行 | 行内全部字段直显、1 个左对齐 `Remove`；`Custom…` 兜底可用（该临时宿主没有登录/API Key，模型目录为空是环境差异，非拆分故障） |
+| `npm run verify:host -- --headless` | 12 项检查全绿，含新增的「客户端 bundle 由客户端插件提供」检查 |
+
+浏览器复验使用临时策略文件副本，`/home/ubuntu/.dsh/storages/.../policies.json` 未被改动。
 
 ## 未覆盖的部分
 

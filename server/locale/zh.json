@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "更顺手的压缩参数 · 服务端",
+    "description": "插件自有配置文件、RPC 与加载期配置注入；按 provider/model 精确定制官方上下文压缩参数，不改写任何 preset 或 patch 配置。设置页由 dsh-better-compaction-settings-client 提供。"
+  }
+}

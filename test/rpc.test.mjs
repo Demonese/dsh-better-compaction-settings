@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RPC_PATH, handlePolicyRpc, servePolicyRpc } from '../lib/rpc.js';
-import { PolicyStoreError } from '../lib/policy-store.js';
+import { RPC_PATH, handlePolicyRpc, servePolicyRpc } from '../server/lib/rpc.js';
+import { PolicyStoreError } from '../server/lib/policy-store.js';
 
 const document = {
   version: 1, revision: 3, defaults: { thresholdRatio: 0.75 }, modelPolicies: [], path: '/tmp/p.json', sizeBytes: 100,

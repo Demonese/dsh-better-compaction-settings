@@ -24,6 +24,23 @@
 
 另外 `BasicCompactionEngine` 的 `static Config` 没有任何 `.volatile()` 字段，所以它**不会出现在宿主 Settings 表单里**；`ctx.settings` / `configForms` 那条「热改配置」链路对它不可用。
 
+## 两个插件
+
+同一仓库内有两个可独立 `npm pack` 的插件包，根 `package.json` 只是私有 workspace 容器：
+
+- `server/`（`dsh-better-compaction-settings`）：host half，拥有 `policies.json`、RPC 路由、`internal/config` 注入与 gate；**不声明 `dsh.client`、不导出 `./client`**。
+- `client/`（`dsh-better-compaction-settings-client`）：browser half，只有 `lib/client.js` 与 `index.js`（`export function apply() {}` 的空壳 host companion，供 Loader import）。它必须有一个 Loader entry 才能被 client-modules 扫描到，因此 `client/cordis.patch.yml` 只 `insert` 一行 `name: dsh-better-compaction-settings-client`。
+
+依赖分三层表达，互不混用：
+
+| 依赖 | 声明位置 | 作用 |
+| --- | --- | --- |
+| Harness Client 包 | `client/package.json` 的 `dsh.client.inject`（包名边） | boot graph 的 factory arrival 顺序，保证官方控件/服务先就绪 |
+| 服务端插件 | `client/package.json` 的 `peerDependencies` | 安装与版本兼容准入 |
+| 运行期配置 | `client/lib/client.js` 的 `/plugins/dsh-better-compaction-settings/rpc` | 设置页只通过服务端插件的 RPC 读写 |
+
+`@deepseek-ai/dsh-client-ui-primitives` 等属于宿主 `PLATFORM_MODULES` baseline，客户端 bundle 可直接 `require('<pkg>/client')`，无需 `external` / `inject` / `peerDependencies` 额外声明；`dsh.client.inject` 里列出它们是信息性的包名边，用于确保顺序与依赖可见。
+
 ## 方案
 
 插件走三条独立的通道，全部不改宿主拥有的文件：
@@ -35,17 +52,17 @@
 | 热生效 | `Fiber.update(raw, true)` 重新解析已挂载引擎 | 保存成功后 |
 
 ```
-设置页 (lib/client.js)
+设置页 (client/lib/client.js)
    │ POST /plugins/dsh-better-compaction-settings/rpc
    ▼
-lib/rpc.js ── describe / replace / preview ──> lib/policy-store.js ──> policies.json
+server/lib/rpc.js ── describe / replace / preview ──> server/lib/policy-store.js ──> policies.json
                                                      │
                                                      │ 写盘成功
                                                      ▼
-lib/index.js reloadEngines() ──> fiber.update({...raw, ...injected}, true)
+server/lib/index.js reloadEngines() ──> fiber.update({...raw, ...injected}, true)
                                        │
                                        ▼
-                     internal/config waterfall (lib/config-inject.js)
+                     internal/config waterfall (server/lib/config-inject.js)
                                        │
                                        ▼
               compaction-basic 行的 config.modelPolicies → BasicCompactionEngine
@@ -62,11 +79,11 @@ lib/index.js reloadEngines() ──> fiber.update({...raw, ...injected}, true)
 
 **第二条路径（0.1.1）**：并非所有 profile 都把官方后端放进 preset 行树。`headless` 等 profile 把它挂成顶层 host 行，Loader 直接把 `row.config` 交给 fiber；且该行常常没有 `config` 键，此时 `next()` 返回 `undefined`，树注入完全看不到它。因此监听在识别到当前 fiber 就是官方引擎（`runtime.name` / `runtime.callback.name` / entry name 精确匹配）、且树注入未命中时，把 `undefined` 视作空配置，将 `defaults` 与 `modelPolicies` 合并进该 fiber 自己的 waterfall 返回值。两条路径都只改返回值；web 下同时发生，后者是前者的幂等覆盖。
 
-注入值最终会经过官方 `resolveConfig()` 的二次校验，因此 `lib/policy-schema.js` 完整复刻了那套约束（白名单、比例范围、整数、互斥、成对、去重、`retainRatio < thresholdRatio`）。非法配置会让插件加载失败并给出明确错误，而不是静默生效。真实宿主上的验证方式与结果见 [宿主验证](verification.md)。
+注入值最终会经过官方 `resolveConfig()` 的二次校验，因此 `server/lib/policy-schema.js` 完整复刻了那套约束（白名单、比例范围、整数、互斥、成对、去重、`retainRatio < thresholdRatio`）。非法配置会让插件加载失败并给出明确错误，而不是静默生效。真实宿主上的验证方式与结果见 [宿主验证](verification.md)。
 
 ### 2. 加载顺序屏障
 
-`internal/config` 是**加载期** hook，宿主用 `Promise.all` 并行创建 preset 行；「配置树里能看到本插件」不能证明监听器已注册且早于目标行解析。插件通过 `ctx.reflect.provide('betterCompactionSettingsGate', true)` 暴露一个 gate 服务，并在自带的 `cordis.patch.yml` 里给四个 shipped preset 行加 `inject` 依赖：
+`internal/config` 是**加载期** hook，宿主用 `Promise.all` 并行创建 preset 行；「配置树里能看到本插件」不能证明监听器已注册且早于目标行解析。服务端插件通过 `ctx.reflect.provide('betterCompactionSettingsGate', true)` 暴露一个 gate 服务，并在自带的 `server/cordis.patch.yml` 里给四个 shipped preset 行加 `inject` 依赖：
 
 ```yaml
 - insert:
@@ -77,7 +94,7 @@ lib/index.js reloadEngines() ──> fiber.update({...raw, ...injected}, true)
   ...
 ```
 
-这些是**增量行**，不含任何 `config` 块，不复制 preset 配置。`scripts/check.mjs` 有一条门禁专门防止有人在这里粘贴 `config:` 块。
+这些是**增量行**，不含任何 `config` 块，不复制 preset 配置。`scripts/check.mjs` 有门禁防止有人在这里粘贴 `config:` 块，也防止客户端 patch 出现 `config` 或多余的 `insert`。
 
 ### 3. 配置存储
 

@@ -1,60 +1,21 @@
 {
-  "name": "dsh-better-compaction-settings",
-  "version": "0.1.6",
+  "name": "dsh-better-compaction-settings-workspace",
+  "version": "0.2.0",
+  "private": true,
   "type": "module",
-  "main": "./lib/index.js",
-  "description": "DeepSeek Harness 插件：以插件自有配置文件 + 设置页按 provider/model 定制官方上下文压缩参数，无需改写 preset 或 patch 配置。",
-  "keywords": [
-    "dsh",
-    "dsh-plugin",
-    "deepseek-harness",
-    "compaction",
-    "context",
-    "model-policies",
-    "settings"
-  ],
+  "description": "开发与验证容器：包含 dsh-better-compaction-settings（服务端插件）与 dsh-better-compaction-settings-client（客户端插件）。",
   "license": "MIT",
-  "engines": {
-    "node": ">=22",
-    "dsh": ">=0.2.2-rc.1 <1.0.0-0"
-  },
-  "exports": {
-    ".": "./lib/index.js",
-    "./client": "./lib/client.js",
-    "./locale/*.json": "./locale/*.json",
-    "./package.json": "./package.json"
-  },
-  "files": [
-    "lib",
-    "locale",
-    "cordis.patch.yml",
-    "README.md",
-    "README.en.md",
-    "LICENSE",
-    "CHANGELOG.md",
-    "docs"
+  "workspaces": [
+    "server",
+    "client"
   ],
-  "dsh": {
-    "manifestVersion": 1,
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-ui-plugin-manager"
-      ]
-    }
+  "engines": {
+    "node": ">=22"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "check": "node scripts/check.mjs",
     "verify:host": "node scripts/verify-host.mjs",
     "pack:release": "node scripts/pack.mjs"
-  },
-  "publishConfig": {
-    "access": "public",
-    "tag": "latest"
   }
 }

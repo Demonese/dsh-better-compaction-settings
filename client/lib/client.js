@@ -2,17 +2,19 @@
  * Client half: a `settings.section` page for per-model compaction policies.
  *
  * Contract notes:
- * - Only `react` is required at startup. Requiring a Harness Client package
- *   would blank the entire settings panel when that package is unavailable.
+ * - This is a separate client plugin. Its package declares Harness Client
+ *   package-name dependencies through `dsh.client.inject` and a peer
+ *   dependency on the server plugin, so the host orders their factories
+ *   before this bundle materializes.
  * - All registrations go through `ctx.effect` / `ctx.slots.inject`; no direct
  *   DOM writes outside React.
  * - Every visible string lives in `dictionaries` and is bound through
  *   `ctx.locale.bind(NS)`.
  * - The page owns no configuration state: it reads and writes through the
- *   plugin's single exact RPC route.
+ *   server plugin's single exact RPC route.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-better-compaction-settings',
+  id: 'dsh-better-compaction-settings-client',
   factory(require) {
     const React = require('react');
     const h = React.createElement;

@@ -1,0 +1,43 @@
+{
+  "name": "dsh-better-compaction-settings",
+  "version": "0.2.0",
+  "type": "module",
+  "main": "./lib/index.js",
+  "description": "DeepSeek Harness 服务端插件：以插件自有配置文件存储按 provider/model 定制官方上下文压缩参数，无需改写 preset 或 patch 配置。",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "compaction",
+    "context",
+    "model-policies",
+    "settings"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.2-rc.1 <1.0.0-0"
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "locale",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "latest"
+  }
+}

@@ -12,6 +12,15 @@ DeepSeek Harness 的官方压缩后端 `@deepseek-ai/dsh-compaction-basic` 支�
 
 本插件把这套参数放进**插件自己的配置文件**，并提供一个设置页来编辑它。加载期通过 Cordis 的 `internal/config` 全局 waterfall 把参数注入官方后端的构造配置，**不改写任何 preset、profile 或 patch 配置**。
 
+项目由**两个独立插件**组成，同一个仓库内对等存放，需同时安装：
+
+| 目录 | 包名 | 职责 |
+| --- | --- | --- |
+| `server/` | `dsh-better-compaction-settings` | host half：配置存储、RPC、`internal/config` 注入、gate |
+| `client/` | `dsh-better-compaction-settings-client` | browser half：设置页、i18n、模型目录交互 |
+
+客户端插件通过 `dsh.client.inject` 声明依赖的 Harness Client 包（boot graph 保证官方控件与服务先就绪），通过 `peerDependencies` 依赖服务端插件，运行期只访问服务端插件的 RPC 路由。根 `package.json` 是私有 workspace 容器，只提供开发/验证脚本。
+
 ## 能力
 
 - **按模型覆盖**：精确匹配 `provider + model`，未列出的模型沿用全局默认策略。
@@ -27,9 +36,10 @@ DeepSeek Harness 的官方压缩后端 `@deepseek-ai/dsh-compaction-basic` 支�
 
 ```bash
 dsh plugin --profile web add dsh-better-compaction-settings
+dsh plugin --profile web add dsh-better-compaction-settings-client
 ```
 
-或在桌面端 **插件 → 添加插件** 安装后重启 DSH。插件自带的 `cordis.patch.yml` 只做两件事：`insert` 一行挂载自己，以及给四个 shipped preset 行声明 `inject: [betterCompactionSettingsGate]` 加载顺序依赖（不复制它们的 `config`）。
+或在桌面端 **插件 → 添加插件** 依次添加两个插件后重启 DSH。两个 patch 都保持增量：服务端 `server/cordis.patch.yml` 只做两件事——`insert` 一行挂载自己，以及给四个 shipped preset 行声明 `inject: [betterCompactionSettingsGate]` 加载顺序依赖（不复制它们的 `config`）；客户端 `client/cordis.patch.yml` 只 `insert` 一行，为 client-modules 扫描提供 Loader entry。
 
 ## 使用
 
@@ -92,7 +102,7 @@ dsh plugin --profile web add dsh-better-compaction-settings
                                                                         └─> compaction-basic 行的 config.modelPolicies
 ```
 
-`internal/config` 是加载期 hook，且宿主并行创建 preset 行，因此插件 provide 一个 gate 服务，由 `cordis.patch.yml` 给 preset 行加 `inject` 依赖保证顺序。注入只改 waterfall 的返回值，不改 `fiber.config`，所以重复解析不会累积。详见 [架构说明](docs/architecture.md)。
+`internal/config` 是加载期 hook，且宿主并行创建 preset 行，因此服务端插件 provide 一个 gate 服务，由 `server/cordis.patch.yml` 给 preset 行加 `inject` 依赖保证顺序。注入只改 waterfall 的返回值，不改 `fiber.config`，所以重复解析不会累积。详见 [架构说明](docs/architecture.md)。
 
 ## 已知限制
 
@@ -107,7 +117,7 @@ dsh plugin --profile web add dsh-better-compaction-settings
 npm test        # 离线回归，不需要 DSH 安装
 npm run check   # 语法、入口、i18n、文档链接、版本一致性、敏感信息
 npm run verify:host -- --dsh /path/to/@deepseek-ai/dsh/lib/bin.js --headless
-npm run pack:release
+npm run pack:release   # 生成两个 tgz：server 与 client
 ```
 
 `verify:host` 会对真实 DSH 宿主启动一次集成验证（含无需密钥的本地 mock LLM 对话），步骤与结果见 [宿主验证](docs/verification.md)。
