@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
   defaultPolicyStorePath,
@@ -28,13 +28,16 @@ const oneRow = [{
 test('defaultPolicyStorePath honors DSH_HOME and explicit override', () => {
   assert.equal(
     defaultPolicyStorePath({ DSH_HOME: '/tmp/home-a' }, '/unused'),
-    '/tmp/home-a/storages/dsh-better-compaction-settings/policies.json',
+    resolve('/tmp/home-a', 'storages', 'dsh-better-compaction-settings', 'policies.json'),
   );
   assert.equal(
     defaultPolicyStorePath({ DSH_BETTER_COMPACTION_SETTINGS_FILE: '/tmp/custom.json' }, '/unused'),
-    '/tmp/custom.json',
+    resolve('/tmp/custom.json'),
   );
-  assert.match(defaultPolicyStorePath({}, '/home/u'), /^\/home\/u\/\.dsh\/storages\//);
+  assert.equal(
+    defaultPolicyStorePath({}, '/home/u'),
+    resolve('/home/u', '.dsh', 'storages', 'dsh-better-compaction-settings', 'policies.json'),
+  );
 });
 
 test('missing file reads as an empty document', () => {
