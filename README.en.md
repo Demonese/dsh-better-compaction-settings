@@ -87,8 +87,12 @@ Because `internal/config` is a load-time hook and preset rows are created concur
 ```bash
 npm test
 npm run check
+npm run verify:host -- --dsh /path/to/@deepseek-ai/dsh/lib/bin.js --headless
 npm run pack:release
 ```
+
+`verify:host` boots a real DSH host for integration verification (including a
+keyless local mock LLM turn); see [Host Verification](docs/verification.md).
 
 See [AGENTS.md](AGENTS.md), [Configuration](docs/configuration.md), [Development](docs/development.md).
 

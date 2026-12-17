@@ -60,7 +60,9 @@ lib/index.js reloadEngines() ──> fiber.update({...raw, ...injected}, true)
 - 把 `defaults` 与 `modelPolicies` 合并进该行的 `config`，其余键（`auto` 等）保留；
 - **只改返回值**，不写 `fiber.config`，也不写任何 patch 文件，所以重复解析不累积。
 
-注入值最终会经过官方 `resolveConfig()` 的二次校验，因此 `lib/policy-schema.js` 完整复刻了那套约束（白名单、比例范围、整数、互斥、成对、去重、`retainRatio < thresholdRatio`）。非法配置会让插件加载失败并给出明确错误，而不是静默生效。
+**第二条路径（0.1.1）**：并非所有 profile 都把官方后端放进 preset 行树。`headless` 等 profile 把它挂成顶层 host 行，Loader 直接把 `row.config` 交给 fiber；且该行常常没有 `config` 键，此时 `next()` 返回 `undefined`，树注入完全看不到它。因此监听在识别到当前 fiber 就是官方引擎（`runtime.name` / `runtime.callback.name` / entry name 精确匹配）、且树注入未命中时，把 `undefined` 视作空配置，将 `defaults` 与 `modelPolicies` 合并进该 fiber 自己的 waterfall 返回值。两条路径都只改返回值；web 下同时发生，后者是前者的幂等覆盖。
+
+注入值最终会经过官方 `resolveConfig()` 的二次校验，因此 `lib/policy-schema.js` 完整复刻了那套约束（白名单、比例范围、整数、互斥、成对、去重、`retainRatio < thresholdRatio`）。非法配置会让插件加载失败并给出明确错误，而不是静默生效。真实宿主上的验证方式与结果见 [宿主验证](verification.md)。
 
 ### 2. 加载顺序屏障
 

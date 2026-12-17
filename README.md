@@ -106,8 +106,11 @@ dsh plugin --profile web add dsh-better-compaction-settings
 ```bash
 npm test        # 离线回归，不需要 DSH 安装
 npm run check   # 语法、入口、i18n、文档链接、版本一致性、敏感信息
+npm run verify:host -- --dsh /path/to/@deepseek-ai/dsh/lib/bin.js --headless
 npm run pack:release
 ```
+
+`verify:host` 会对真实 DSH 宿主启动一次集成验证（含无需密钥的本地 mock LLM 对话），步骤与结果见 [宿主验证](docs/verification.md)。
 
 约定见 [AGENTS.md](AGENTS.md)、[配置指南](docs/configuration.md)、[开发与发布](docs/development.md)。
 

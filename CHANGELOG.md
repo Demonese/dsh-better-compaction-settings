@@ -2,6 +2,17 @@
 
 本文件记录用户可见的变更。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.1.1] - 2026-12-17
+
+### 修复
+
+- 兼容把 `@deepseek-ai/dsh-compaction-basic` 挂成**顶层 host 行**的 profile（如 `headless`）。这类行没有 `config.plugins` 树，且 `config` 缺省时 `internal/config` 的 `next()` 返回 `undefined`；原实现只改配置树，导致引擎拿不到插件策略。现在对识别到的引擎 fiber 自身也做一次幂等注入，`undefined` 视作空配置。
+
+### 新增
+
+- `npm run verify:host`：对真实 DSH 宿主（rc 构建产物）做集成验证，覆盖加载期注入、RPC、client half 注册，以及可选的、用内置 Messages 兼容 mock 跑通的无密钥 headless 对话。用法见 [宿主验证](docs/verification.md)。
+- [宿主验证记录](docs/verification.md)：`0.3.0-rc.3` 上的验证步骤与结果。
+
 ## [0.1.0] - 2026-12-17
 
 首个版本。

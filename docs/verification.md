@@ -1,0 +1,61 @@
+# 宿主验证
+
+离线测试（`npm test`）只能证明本插件自己的纯函数正确。真正决定成败的是宿主行为：Cordis 的 `internal/config` waterfall 顺序、Loader 如何把行树交给 fiber、`BasicCompactionEngine.Config` 的 Typert schema 是否保留注入值、`webServer.register` 的鉴权与 client roster。本文记录在真实 DSH `0.3.0-rc.3` 上的验证方式与结果，并提供可复现脚本。
+
+## 可复现脚本
+
+```bash
+# 用 npm 上同版本的 CLI 构建产物作为宿主运行时（无需构建整个 workspace）
+mkdir -p /tmp/dsh-rc3-verify && cd /tmp/dsh-rc3-verify
+npm install @deepseek-ai/dsh@0.3.0-rc.3
+
+# 回到插件目录执行
+npm run verify:host -- \
+  --dsh /tmp/dsh-rc3-verify/node_modules/@deepseek-ai/dsh/lib/bin.js \
+  --headless
+```
+
+`--headless` 会额外启动脚本内置的一个零依赖 Messages 兼容 mock LLM，并让 `headless` profile 完成一次真实 agent 对话，**不需要任何 provider key、不发起外部网络请求**。`--dsh` 也可用 `DSH_RC3_BIN` 环境变量给出；`--home`、`--port`、`--keep` 分别控制隔离的 `DSH_HOME`、端口与临时目录保留。
+
+脚本生成一个临时 `--patch` overlay（`insert` 两个行：本插件 + 一个临时探针），因此不修改 profile 的 `cordis.patch.yml`，也不安装任何包。探针以 `{ global: true, prepend: true }` 挂在 `internal/config` 最外层，打印每个 `BasicCompactionEngine` fiber 的**最终** effectiveConfig（即已经过内置 `resolveConfig` schema 校验的结果），以及 preset 行树里 `compaction-basic` 行的 `config`。
+
+## 手工验证步骤（等价过程）
+
+1. `--dump-config` 组合真实配置树，确认 `- id: preset-standard` 等的 `config.plugins` → `- id: compaction` group → `config[]` → `- id: compaction-basic` 结构，以及 gate `inject` 依赖落到了四个 preset 行上。
+2. 用 `--patch` overlay 挂载插件，启动 `dsh --profile web --no-open --port 3099`；从 stdout 取 launch token。
+3. `GET /?token=...` 换 v1 browser Cookie（v2 API Cookie 的 Peer 生命周期绑定单次请求，连续 RPC 要用 v1）。
+4. `POST /plugins/dsh-better-compaction-settings/rpc` 依次调用 `describe` / `preview` / `replace` / 过期 `expectedRevision` / 跨站请求。
+5. 检查首页 `__DSH_BOOT__` 里的 client roster 与 `plugins/??dsh-better-compaction-settings/client.js` 路由。
+6. 可选：`DEEPSEEK_BASE_URL=http://127.0.0.1:8000/v1 DEEPSEEK_API_KEY=mock-key dsh --profile headless "Reply briefly."`，用本地 mock 完成一次真实 LLM 调用。
+
+> 环境提示：本工作区设置了 `HTTP_PROXY`，访问 `127.0.0.1` 需带 `NO_PROXY=127.0.0.1,localhost`，否则请求会被代理拦截（表现为 `TRANSPORT: DeepSeek Messages transport failed`）。脚本已自动设置。
+
+## 在 0.3.0-rc.3 上的结果
+
+| 检查 | 结果 |
+| --- | --- |
+| 真实 `web.dump.yml` 配置树（232 个根行）注入 | 命中 6 行：host 层 `disabled: true` 的 1 行 + 5 个 preset 内 `compaction` group 的行 |
+| 启动后 `TREE_BASIC` 探针 | 5 条，均含 `thresholdRatio: 0.42` 与 `modelPolicies[0].thresholdRatio: 0.31` |
+| 启动后 `ENGINE_CONFIG` 探针（web） | 5 条，经 Cordis 内置 `resolveConfig` 校验后**完整保留**注入值，未发生 strip |
+| `describe` | 200，返回 `revision` / `defaults` / `modelPolicies` / `path` / `sizeBytes` |
+| `preview` | 200，`contextWindow: 64000` 时 `thresholdTokens: 26880`、`retainTokens: 8929` |
+| `replace` | 200，原子写盘（`0o600`），`reload: { restarted: 5, failed: 0, engines: 5 }` |
+| 过期 `expectedRevision` | `conflict` |
+| 跨站 / 非 POST / 非 JSON | 403 / 405 / 415 |
+| client half | 首页 boot manifest 含 `dsh-better-compaction-settings` 条目，`inject` 为 `client-ui-settings` + `client-ui-plugin-manager`；`client.js` 路由 200 且含 `settings.section` |
+| headless 真实对话（mock LLM） | 退出码 0，输出 `MOCK_OK MOCK_OK`，`ENGINE_CONFIG` 含注入策略 |
+| 宿主 stderr | 无 fatal load failure、无告警 |
+
+`preview` 需要 `contextWindow - reservedCompletionTokens > headroomTokens`；不传 `headroomTokens` 时官方默认 65536，小窗口预览会返回 `invalid-capacity: no pressure budget left after headroom`，这是上游语义而非插件故障。
+
+## 发现的缺口与修复（0.1.1）
+
+`headless` profile 把 `compaction-basic` 作为**顶层 host 行**挂载，而不是 agent preset 的 `config.plugins` 子行。Loader 这类行时把 `row.config` 直接交给 fiber，且该行没有 `config` 键时 `internal/config` 的 `next()` 返回 `undefined`；原来的树注入路径完全看不到它。
+
+修复方式：`internal/config` 监听里若当前 fiber 是官方引擎（`runtime.name` / `runtime.callback.name` / entry name 精确识别），且树注入未命中，则把 `undefined` 视作空配置，直接把 GUI 权威的 `defaults` 与 `modelPolicies` 合并进该 fiber 的 **waterfall 返回值**。仍然不写 `fiber.config`、不写 patch 文件，重复解析不累积。web profile 下树注入与引擎注入同时发生，后者是前者的幂等覆盖。
+
+## 未覆盖的部分
+
+- 没有在真实 provider 上触发一次完整的压缩事务（需要长会话与真实计费/上下文窗口）。已验证的是「策略确实进入 `BasicCompactionEngine` 的构造配置」这一决定性前提，以及宿主能正常用 mock LLM 完成一次 agent 任务。
+- 没有在浏览器中渲染设置页并点击保存；client half 已确认进入 boot roster、可被宿主提供且包含 `settings.section` 注册，RPC 也已用 HTTP 直接验证。
+- Desktop profile 未在本次验证中单独启动。

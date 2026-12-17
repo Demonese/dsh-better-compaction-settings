@@ -105,6 +105,56 @@ test('reloadEngines updates mounted engines with noSave and the latest policies'
   } finally { h.cleanup(); }
 });
 
+test('internal/config injects into an engine fiber whose config is not a row tree', () => {
+  const h = harness();
+  try {
+    writePolicyStore({
+      defaults: { thresholdRatio: 0.42, headroomTokens: 4096 },
+      modelPolicies: [{ provider: 'deepseek-official', model: 'deepseek-flash', thresholdRatio: 0.31 }],
+    }, h.file);
+    apply(h.ctx, { file: h.file });
+    const { callback } = h.listeners.get('internal/config');
+    const engineFiber = { uid: 3, runtime: { callback: { name: 'BasicCompactionEngine' } } };
+    const value = callback(engineFiber, () => ({ auto: true }));
+    assert.equal(value.auto, true, 'unrelated keys are preserved');
+    assert.equal(value.thresholdRatio, 0.42);
+    assert.equal(value.headroomTokens, 4096);
+    assert.equal(value.modelPolicies[0].thresholdRatio, 0.31);
+    // Idempotent: the raw config is never mutated, so a second resolution
+    // cannot accumulate overrides.
+    assert.equal(callback(engineFiber, () => ({ auto: true })).modelPolicies.length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('internal/config injects even when the engine row declares no config at all', () => {
+  const h = harness();
+  try {
+    writePolicyStore({
+      defaults: { thresholdRatio: 0.42, headroomTokens: 4096 },
+      modelPolicies: [{ provider: 'deepseek-official', model: 'deepseek-flash', thresholdRatio: 0.31 }],
+    }, h.file);
+    apply(h.ctx, { file: h.file });
+    const { callback } = h.listeners.get('internal/config');
+    const engineFiber = { uid: 3, runtime: { name: 'BasicCompactionEngine' } };
+    // Loader hands `() => undefined` to a top-level host row with no `config` key.
+    const value = callback(engineFiber, () => undefined);
+    assert.equal(typeof value, 'object');
+    assert.equal(value.thresholdRatio, 0.42);
+    assert.equal(value.modelPolicies[0].thresholdRatio, 0.31);
+  } finally { h.cleanup(); }
+});
+
+test('a corrupt store still degrades for an engine fiber config', () => {
+  const h = harness();
+  try {
+    writeFileSync(h.file, '{ broken');
+    apply(h.ctx, { file: h.file });
+    const { callback } = h.listeners.get('internal/config');
+    const config = { auto: true };
+    assert.equal(callback({ runtime: { callback: { name: 'BasicCompactionEngine' } } }, () => config), config);
+  } finally { h.cleanup(); }
+});
+
 test('reloadEngines drops disposed fibers and warns on a failing update', () => {
   const h = harness();
   try {
