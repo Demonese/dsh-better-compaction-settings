@@ -10,7 +10,7 @@ The project is **two independent plugins** in one repository; install both:
 
 | Directory | Package | Role |
 | --- | --- | --- |
-| `server/` | `dsh-better-compaction-settings` | Host half: config store, RPC, `internal/config` injection, gate |
+| `server/` | `dsh-better-compaction-settings` | Host half: config store, RPC, `internal/config` injection, engine self-discovery reload |
 | `client/` | `dsh-better-compaction-settings-client` | Browser half: settings page, i18n, model catalog |
 
 The client plugin declares its Harness Client package dependencies through `dsh.client.inject` (so the boot graph materializes official controls/services first), peer-depends on the server plugin, and only talks to the server plugin's RPC route. The root `package.json` is a private workspace container with dev/verification scripts only.
@@ -33,7 +33,7 @@ dsh plugin --profile web add dsh-better-compaction-settings
 dsh plugin --profile web add dsh-better-compaction-settings-client
 ```
 
-Both patches stay incremental: `server/cordis.patch.yml` only inserts one row and declares `inject` dependencies on the four shipped preset rows (never copying their `config`); `client/cordis.patch.yml` inserts a single row to give the client-modules scanner a Loader entry.
+Both patches stay incremental: `server/cordis.patch.yml` only inserts one row and touches no preset (no `config` copy, no load-order dependency); `client/cordis.patch.yml` inserts a single row to give the client-modules scanner a Loader entry. Injection matches by engine identity, so any preset that mounts the shipped backend — including ones added by other plugins — is covered without editing its config.
 
 ## Usage
 
@@ -89,7 +89,7 @@ Settings page --POST /plugins/dsh-better-compaction-settings/rpc--> policies.jso
                                                                               +--> compaction-basic row's config.modelPolicies
 ```
 
-Because `internal/config` is a load-time hook and preset rows are created concurrently, the server plugin provides a gate service that `server/cordis.patch.yml` adds to the preset rows' `inject` list. Injection only changes the waterfall's return value, never `fiber.config`, so repeated resolution cannot accumulate overrides. See [Architecture](docs/architecture.md).
+`internal/config` is a global waterfall: it fires whenever any fiber resolves config. The plugin recognizes the engine by identity (`compaction-basic`) and injects by changing only the waterfall's return value, never `fiber.config`, so repeated resolution cannot accumulate overrides. Because the host creates preset rows concurrently and timing is not guaranteed, the plugin also discovers already-mounted engines through `internal/plugin` / `internal/status` events and a registry scan, re-resolving each with `update(raw, true)` — so an engine that resolves before the plugin is still covered, with no declaration required from that preset. See [Architecture](docs/architecture.md).
 
 ## Limitations
 

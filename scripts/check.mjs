@@ -309,7 +309,9 @@ check('both patches stay incremental', () => {
   const serverContent = serverPatch.split('\n').filter(line => !line.trimStart().startsWith('#')).join('\n');
   assert(serverContent.includes('- insert:'), 'server patch missing insert row');
   assert(serverContent.includes('dsh-better-compaction-settings'), 'server plugin row missing');
-  assert(serverContent.includes('betterCompactionSettingsGate'), 'gate dependency missing');
+  assert(serverContent.split('- insert:').length === 2, 'server patch must contain exactly one insert');
+  assert(!/^\s*- id:\s*preset-/m.test(serverContent), 'server patch must not add preset load-order dependencies');
+  assert(!/^\s+inject:/m.test(serverContent), 'server patch must not declare inject dependencies');
   assert(!/^\s+config:\s*$/m.test(serverContent), 'server patch must not copy a preset config block');
   assert(!serverContent.includes('@deepseek-ai/dsh-compaction-basic'), 'server patch must not rewrite the shipped backend row');
 

@@ -21,7 +21,7 @@ npm run verify:host -- \
 
 ## 手工验证步骤（等价过程）
 
-1. `--dump-config` 组合真实配置树，确认 `- id: preset-standard` 等的 `config.plugins` → `- id: compaction` group → `config[]` → `- id: compaction-basic` 结构，以及 gate `inject` 依赖落到了四个 preset 行上。
+1. `--dump-config` 组合真实配置树，确认 `- id: preset-standard` 等的 `config.plugins` → `- id: compaction` group → `config[]` → `- id: compaction-basic` 结构；服务端 patch 只 `insert` 一行，不含 preset `inject` 依赖。
 2. 用 `--patch` overlay 挂载插件，启动 `dsh --profile web --no-open --port 3099`；从 stdout 取 launch token。
 3. `GET /?token=...` 换 v1 browser Cookie（v2 API Cookie 的 Peer 生命周期绑定单次请求，连续 RPC 要用 v1）。
 4. `POST /plugins/dsh-better-compaction-settings/rpc` 依次调用 `describe` / `preview` / `replace` / 过期 `expectedRevision` / 跨站请求。
