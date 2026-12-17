@@ -226,8 +226,8 @@ test('every function component in the render tree renders with its props', async
   const components = nodes.filter(node => typeof node?.type === 'function');
   assert.ok(components.length > 0, 'no function components were created');
   for (const node of components) {
-    // Regression: `Field` used an `apply()`-local translator, so calling the
-    // component threw `t is not defined` and blanked the settings panel.
+    // Each component renders from its own props and the shared bound locale;
+    // flattening it must not depend on any extra closure scope.
     assert.doesNotThrow(() => flatten(node.type(node.props)), `${node.type.name} crashed`);
   }
 });
@@ -244,8 +244,8 @@ test('empty global fields advertise the authoritative upstream default', async (
   assert.equal(byKey('compactionRetries').props.placeholder, '默认 1');
   // No meaningful default exists here: fall back to the generic label.
   assert.equal(byKey('retainTokens').props.placeholder, '留空 = 使用默认');
-  // Regression: provider/model were two coupled text boxes with a weird
-  // "留空 = 继承" placeholder; now they are one grouped selector.
+  // The summary route is a single grouped selector: no separate provider/model
+  // text fields are rendered for the global defaults.
   assert.equal(byKey('summarizationProvider'), undefined);
   assert.equal(byKey('summarizationModel'), undefined);
   const selector = byKey('summarizationRoute');
@@ -370,8 +370,8 @@ const ROW_FORM = {
 test('per-model rows use one grouped selector instead of provider/model inputs', async () => {
   const { section, resetHooks } = await buildSection({ 2: ROW_FORM, 7: CATALOG });
   const nodes = render(section, resetHooks);
-  // Regression: the row used to expose two coupled text inputs with
-  // "例如 deepseek-official" / "例如 deepseek-v4-flash" placeholders.
+  // The per-model row renders a single grouped selector, with no free-text
+  // provider/model inputs.
   assert.equal(nodes.filter(node => node?.props?.placeholder === '例如 deepseek-official').length, 0);
   assert.equal(nodes.filter(node => node?.props?.placeholder === '例如 deepseek-v4-flash').length, 0);
   const selector = fieldNodes(nodes).find(node => node.props.fieldKey === 'modelRoute');

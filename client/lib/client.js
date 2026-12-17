@@ -216,8 +216,8 @@ window.__ModuleLoader__.load({
     const RATIO_FIELDS = Object.freeze(['thresholdRatio', 'retainRatio']);
     const TEXT_FIELDS = Object.freeze(['summarizationProvider', 'summarizationModel']);
     const ALL_FIELDS = Object.freeze([...RATIO_FIELDS, ...NUMERIC_FIELDS, ...TEXT_FIELDS]);
-    // The summary target is one exact provider/model route upstream, so the GUI
-    // exposes it as ONE grouped selector instead of two coupled text inputs.
+    // The summary target is one exact provider/model route, so the GUI exposes
+    // it as a single grouped selector.
     const SUMMARIZATION_KEYS = Object.freeze(['summarizationProvider', 'summarizationModel']);
     // UI-only staged state, never sent over the wire (fieldsToWire whitelists).
     const UI_KEYS = Object.freeze(['summarizationMode', 'summarizationText']);
