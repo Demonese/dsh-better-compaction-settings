@@ -2,6 +2,20 @@
 
 本文件记录用户可见的变更。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.1.3] - 2026-12-17
+
+### 改进
+
+- 空输入框不再统一写「留空 = 继承」，改为用 placeholder 展示**实际生效的默认值**：全局默认区显示 `默认 0.8` 这类官方默认值，按模型覆盖行显示 `继承 0.42` 这类继承值（跟随上方尚未保存的全局默认）。
+- 官方默认值由 host 侧 `describe` 的 `upstreamDefaults` 提供，来源仍是 `policy-schema.js` 的 `UPSTREAM_DEFAULTS`；client 带一份相同的兜底常量，用于尚未重启的常驻宿主，并由 `scripts/check.mjs` 新增门禁保证两者不漂移。
+- `retainRatio` / `retainTokens` 互斥：一旦 `retainTokens` 生效，不再展示会误导的 `0.16` 比例默认值；无实质默认值的字段（如摘要 provider/model）仍显示「留空 = 继承」。
+- 中英设置页说明文案同步更新，README 与配置文档说明 placeholder 语义。
+
+### 验证
+
+- 真实浏览器刷新后：全局字段显示 `default 0.8` / `default 0.16` / `default 65536` / `default 1`；新增按模型行显示 `inherits 0.42` / `inherits 65536` / `inherits 0.16`；控制台零错误。
+- 53 项离线测试（含新增的默认值与继承值断言）+ 10 项静态门禁全绿。
+
 ## [0.1.2] - 2026-12-17
 
 ### 修复

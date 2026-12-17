@@ -73,6 +73,18 @@ npm run verify:host -- \
 
 插件以 `link:` 方式安装（`node_modules/dsh-better-compaction-settings` 是指向源目录的符号链接），因此改动源文件后只需刷新浏览器，不必重新安装。
 
+## placeholder 默认值的浏览器复验（0.1.3）
+
+在**未重启**的常驻 `web` 宿主上刷新浏览器（宿主按内容重算 client bundle 的 `rev`），验证空字段提示：
+
+| 检查 | 结果 |
+| --- | --- |
+| 全局默认区空字段 | `default 0.8` / `default 0.16` / `default 65536` / `default 1`；无实质默认值的字段显示 `empty = inherit` |
+| 已保存 `thresholdRatio: 0.42` 的字段 | 输入框有值，placeholder 只在清空后显示 `default 0.8` |
+| 新增一条按模型覆盖行 | 行内空字段显示 `inherits 0.42` / `inherits 65536` / `inherits 0.16` / `inherits 65536`（跟随已保存的全局默认），`retainTokens` 显示 `empty = inherit` |
+| `describe` | 旧宿主进程尚未加载新的 host 侧代码，不返回 `upstreamDefaults`，client 兜底常量生效——这正是兜底要覆盖的场景 |
+| 控制台 | 零错误 |
+
 ## 未覆盖的部分
 
 - 没有在真实 provider 上触发一次完整的压缩事务（需要长会话与真实计费/上下文窗口）。已验证的是「策略确实进入 `BasicCompactionEngine` 的构造配置」这一决定性前提，以及宿主能正常用 mock LLM 完成一次 agent 任务。

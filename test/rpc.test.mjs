@@ -49,8 +49,15 @@ test('RPC_PATH follows the plugin route convention', () => {
   assert.equal(RPC_PATH, '/plugins/dsh-better-compaction-settings/rpc');
 });
 
-test('handlePolicyRpc dispatches describe', () => {
-  assert.deepEqual(handlePolicyRpc({ method: 'describe' }, deps()), { ok: true, value: document });
+test('handlePolicyRpc dispatches describe with upstream defaults', () => {
+  const result = handlePolicyRpc({ method: 'describe' }, deps());
+  assert.equal(result.ok, true);
+  assert.equal(result.value.revision, document.revision);
+  assert.equal(result.value.path, document.path);
+  // The GUI renders empty-field placeholders from this single source of truth.
+  assert.equal(result.value.upstreamDefaults.thresholdRatio, 0.8);
+  assert.equal(result.value.upstreamDefaults.headroomTokens, 65536);
+  assert.equal(result.value.upstreamDefaults.retainRatio, 0.16);
 });
 
 test('handlePolicyRpc replace writes, reloads and re-describes', () => {
@@ -62,6 +69,7 @@ test('handlePolicyRpc replace writes, reloads and re-describes', () => {
   }));
   assert.equal(result.ok, true);
   assert.equal(result.value.revision, 4);
+  assert.equal(result.value.upstreamDefaults.thresholdRatio, 0.8);
   assert.deepEqual(result.value.reload, { restarted: 1 });
   assert.deepEqual(calls, [['write', { expectedRevision: 3 }], ['restart']]);
 });

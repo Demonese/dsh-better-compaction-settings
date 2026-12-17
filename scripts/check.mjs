@@ -83,6 +83,19 @@ check('client i18n keys', () => {
   assert(!/require\('@deepseek-ai\//.test(client), 'client half must not require Harness Client packages');
 });
 
+check('client fallback defaults match upstream schema', () => {
+  const blockOf = (text, name) => {
+    const match = text.match(new RegExp(`${name}\\s*=\\s*Object\\.freeze\\(\\s*\\{([\\s\\S]*?)\\}\\s*\\)`));
+    assert(match, `${name} block not found`);
+    return match[1].replace(/\s+/g, '');
+  };
+  assert(
+    blockOf(read('lib/client.js'), 'FALLBACK_UPSTREAM_DEFAULTS')
+      === blockOf(read('lib/policy-schema.js'), 'UPSTREAM_DEFAULTS'),
+    'client fallback drifted from UPSTREAM_DEFAULTS',
+  );
+});
+
 check('cordis.patch.yml stays incremental', () => {
   const patch = read('cordis.patch.yml');
   const content = patch.split('\n').filter(line => !line.trimStart().startsWith('#')).join('\n');
