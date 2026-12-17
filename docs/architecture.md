@@ -28,7 +28,7 @@
 
 同一仓库内有两个可独立 `npm pack` 的插件包，根 `package.json` 只是私有 workspace 容器：
 
-- `server/`（`dsh-better-compaction-settings`）：host half，拥有 `policies.json`、RPC 路由、`internal/config` 注入与 gate；**不声明 `dsh.client`、不导出 `./client`**。
+- `server/`（`dsh-better-compaction-settings`）：host half，拥有 `policies.json`、RPC 路由、`internal/config` 注入与引擎自发现重载；**不声明 `dsh.client`、不导出 `./client`**。
 - `client/`（`dsh-better-compaction-settings-client`）：browser half，只有 `lib/client.js` 与 `index.js`（`export function apply() {}` 的空壳 host companion，供 Loader import）。它必须有一个 Loader entry 才能被 client-modules 扫描到，因此 `client/cordis.patch.yml` 只 `insert` 一行 `name: dsh-better-compaction-settings-client`。
 
 依赖分三层表达，互不混用：
@@ -48,8 +48,9 @@
 | 通道 | 实现 | 时机 |
 | --- | --- | --- |
 | 配置注入 | `internal/config` 全局 waterfall | 每个 fiber 解析配置时 |
+| 引擎自发现 | `internal/plugin` / `internal/status` + registry 枚举 | 引擎挂载时、插件加载时 |
 | 配置读写 | 自有 `policies.json` + 一个 `webServer` 精确路由 | 设置页交互时 |
-| 热生效 | `Fiber.update(raw, true)` 重新解析已挂载引擎 | 保存成功后 |
+| 热生效 | `Fiber.update(raw, true)` 重新解析已挂载引擎 | 保存成功后、自发现补偿时 |
 
 ```
 设置页 (client/lib/client.js)
@@ -81,20 +82,16 @@ server/lib/index.js reloadEngines() ──> fiber.update({...raw, ...injected}, 
 
 注入值最终会经过官方 `resolveConfig()` 的二次校验，因此 `server/lib/policy-schema.js` 完整复刻了那套约束（白名单、比例范围、整数、互斥、成对、去重、`retainRatio < thresholdRatio`）。非法配置会让插件加载失败并给出明确错误，而不是静默生效。真实宿主上的验证方式与结果见 [宿主验证](verification.md)。
 
-### 2. 加载顺序屏障
+### 2. 引擎自发现补偿
 
-`internal/config` 是**加载期** hook，宿主用 `Promise.all` 并行创建 preset 行；「配置树里能看到本插件」不能证明监听器已注册且早于目标行解析。服务端插件通过 `ctx.reflect.provide('betterCompactionSettingsGate', true)` 暴露一个 gate 服务，并在自带的 `server/cordis.patch.yml` 里给四个 shipped preset 行加 `inject` 依赖：
+`internal/config` 是加载期 hook，宿主用 `Promise.all` 并行创建 preset 行，时序不定——某 preset 的 `compaction-basic` 完全可能在本插件监听器注册**之前**就完成首次解析，那一轮注入就被错过。插件不靠加载顺序屏障，而是靠**事后补偿**覆盖所有时序，且不需要任何 preset 声明依赖：
 
-```yaml
-- insert:
-    - id: better-compaction-settings
-      name: dsh-better-compaction-settings
-- id: preset-standard
-  inject: [betterCompactionSettingsGate]
-  ...
-```
+- **增量发现**：监听 `internal/plugin`（每个 fiber 创建时）与 `internal/status`（fiber 状态跃迁时），两者都以 `{ global: true }` 注册，因此能观察到 preset 隔离作用域内的引擎 fiber；
+- **全量兜底**：`apply()` 时遍历 `ctx.registry.values() → runtime.fibers`，识别所有此刻已挂载的引擎——覆盖"插件比引擎晚加载"的情况。`internal/plugin` 事件则覆盖相反时序；
+- **补偿动作**：对识别到的引擎 fiber 调用 `fiber.update({ ...raw, ...injected }, true)`。`update()` 内部会重新执行 `resolveConfig`（即重跑 `internal/config` 瀑布），`noSave=true` 抑制 `internal/commit`、不写 patch 文件；
+- **防自激**：`WeakSet` 记录已安排的 fiber，`update → restart → internal/status` 的回环不会重复补偿；fiber `uid === null`（已释放）或无 `update` 方法时跳过。
 
-这些是**增量行**，不含任何 `config` 块，不复制 preset 配置。`scripts/check.mjs` 有门禁防止有人在这里粘贴 `config:` 块，也防止客户端 patch 出现 `config` 或多余的 `insert`。
+识别仍复用 `isBasicEngineFiber()`（`runtime.name` / `runtime.callback.name` / entry name 精确匹配 `compaction-basic`），与树注入同一套引擎身份。registry 枚举、事件监听、`update` 都是 duck typing 调用，宿主版本缺席时告警降级——最坏情况退回纯加载期注入，不影响插件加载。`scripts/check.mjs` 的门禁确保服务端 patch 只有一行 `insert`、不含 `config:` 块、也不含任何 preset 的 `inject` 依赖行。
 
 ### 3. 配置存储
 

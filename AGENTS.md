@@ -8,17 +8,17 @@
 
 仓库是私有 workspace 容器，内含**两个独立插件包**：
 
-- `server/`：包名 `dsh-better-compaction-settings`，host half（配置存储、RPC、注入、gate）。
+- `server/`：包名 `dsh-better-compaction-settings`，host half（配置存储、RPC、注入、引擎自发现重载）。
 - `client/`：包名 `dsh-better-compaction-settings-client`，browser half（设置页、i18n）。通过 `dsh.client.inject` 声明依赖的 Harness Client 包，通过 `peerDependencies` 依赖服务端插件，运行期只访问服务端插件的 RPC 路由。
 
 ## 硬性不变量（违反即视为 bug）
 
-1. **绝不写宿主配置**：不修改、不生成两个包自带 `cordis.patch.yml` 之外的任何 patch / preset / profile 文件；不改 `fiber.config`；不使用 `ctx.configEditor` / `ctx.settings` 的写接口。服务端 patch 只允许 `insert` 一行和 preset 的 `inject` 依赖行，不得复制 preset 的 `config` 块；客户端 patch 只允许 `insert` 一行（给 Loader 一个 entry），不得声明 `config`。
+1. **绝不写宿主配置**：不修改、不生成两个包自带 `cordis.patch.yml` 之外的任何 patch / preset / profile 文件；不改 `fiber.config`；不使用 `ctx.configEditor` / `ctx.settings` 的写接口。两个 `cordis.patch.yml` 都只允许 `insert` 一行（服务端挂载插件、客户端给 Loader 一个 entry），不得复制 preset 的 `config` 块，也不得声明 preset 的 `inject` 依赖行。
 2. **配置只存在插件自有文件**：`<DSH_HOME>/storages/dsh-better-compaction-settings/policies.json`；`DSH_BETTER_COMPACTION_SETTINGS_FILE` 可覆盖路径（供测试与特殊部署）。
 3. **注入值必须通过官方后端校验**：`server/lib/policy-schema.js` 复刻 `@deepseek-ai/dsh-compaction-basic` 的 `BasicCompactionConfig` / `resolveCompactSpec` 约束。任何字段形状变更须同步 upstream 规则与测试，不能用 try/catch 吞掉 `resolveConfig()` 的失败。
 4. **`compaction/*` 与会话日志不由本插件触碰**：本插件不产生 session event、不改 surface、不做 `surfaceOp: replace`。
 5. **重写是内存态、幂等的**：`internal/config` waterfall 只改返回值，不写回 raw config，重复解析不得累积覆盖。
-6. **热生效但不丢数据**：保存成功后用 `fiber.update(raw, true)`（`noSave`）重新解析已挂载引擎；写盘已经完成，重启失败只告警，绝不回滚文件。
+6. **热生效但不丢数据**：保存成功后用 `fiber.update(raw, true)`（`noSave`）重新解析已挂载引擎；自发现补偿对首次解析被错过的引擎也做同样的 `update(raw, true)`，`WeakSet` 防自激。写盘已经完成，重启失败只告警，绝不回滚文件。
 7. **卸载即无残留**：停用/卸载插件后，官方后端回到 preset 声明的配置；插件自有 JSON 文件保留（用户数据，不自动删除）。
 
 ## 目录
@@ -61,7 +61,7 @@ docs/                        架构、配置、开发、验证文档
 
 - `engines.dsh`: `>=0.2.2-rc.1 <1.0.0-0`，`engines.node`: `>=22`。
 - 依赖的宿主能力：`internal/config` (global waterfall)、`ctx.fiber` / `Fiber.update(config, noSave)`、`webServer.register({ kind:'exact', auth, handler })`、`window.__ModuleLoader__.load`、slots `settings.section` / `plugins.detail.section`、`ctx.locale`。
-- `GATE_SERVICE = 'betterCompactionSettingsGate'`：加载顺序屏障，见 `server/cordis.patch.yml` 注释与 docs/architecture.md。改名必须同步 patch 文件。
+- 自发现依赖的宿主能力（缺席即降级告警）：`ctx.on('internal/plugin')` / `ctx.on('internal/status')`、`ctx.registry.values() → runtime.fibers`、`fiber.rawConfig`。见 docs/architecture.md「引擎自发现补偿」。
 
 ## 门禁
 

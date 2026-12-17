@@ -16,7 +16,7 @@ DeepSeek Harness 的官方压缩后端 `@deepseek-ai/dsh-compaction-basic` 支�
 
 | 目录 | 包名 | 职责 |
 | --- | --- | --- |
-| `server/` | `dsh-better-compaction-settings` | host half：配置存储、RPC、`internal/config` 注入、gate |
+| `server/` | `dsh-better-compaction-settings` | host half：配置存储、RPC、`internal/config` 注入、引擎自发现重载 |
 | `client/` | `dsh-better-compaction-settings-client` | browser half：设置页、i18n、模型目录交互 |
 
 客户端插件通过 `dsh.client.inject` 声明依赖的 Harness Client 包（boot graph 保证官方控件与服务先就绪），通过 `peerDependencies` 依赖服务端插件，运行期只访问服务端插件的 RPC 路由。根 `package.json` 是私有 workspace 容器，只提供开发/验证脚本。
@@ -39,7 +39,7 @@ dsh plugin --profile web add dsh-better-compaction-settings
 dsh plugin --profile web add dsh-better-compaction-settings-client
 ```
 
-或在桌面端 **插件 → 添加插件** 依次添加两个插件后重启 DSH。两个 patch 都保持增量：服务端 `server/cordis.patch.yml` 只做两件事——`insert` 一行挂载自己，以及给四个 shipped preset 行声明 `inject: [betterCompactionSettingsGate]` 加载顺序依赖（不复制它们的 `config`）；客户端 `client/cordis.patch.yml` 只 `insert` 一行，为 client-modules 扫描提供 Loader entry。
+或在桌面端 **插件 → 添加插件** 依次添加两个插件后重启 DSH。两个 patch 都保持增量：服务端 `server/cordis.patch.yml` 只 `insert` 一行挂载自己，不修改任何 preset、也不声明加载顺序依赖；客户端 `client/cordis.patch.yml` 只 `insert` 一行，为 client-modules 扫描提供 Loader entry。注入按引擎身份匹配，因此任何挂载了官方压缩后端的 preset（包括第三方插件新增的）都会生效，无需为它改动配置。
 
 ## 使用
 
@@ -108,7 +108,7 @@ dsh plugin --profile web add dsh-better-compaction-settings-client
                                                                         └─> compaction-basic 行的 config.modelPolicies
 ```
 
-`internal/config` 是加载期 hook，且宿主并行创建 preset 行，因此服务端插件 provide 一个 gate 服务，由 `server/cordis.patch.yml` 给 preset 行加 `inject` 依赖保证顺序。注入只改 waterfall 的返回值，不改 `fiber.config`，所以重复解析不会累积。详见 [架构说明](docs/architecture.md)。
+`internal/config` 是全局 waterfall：每个 fiber 解析配置时都会触发，插件按引擎身份（`compaction-basic`）识别并注入，只改返回值、不改 `fiber.config`，所以重复解析不会累积。由于宿主并行创建 preset 行、时序不定，插件还会通过 `internal/plugin` / `internal/status` 事件和 registry 枚举发现已挂载的引擎，对其调用 `update(raw, true)` 重新解析——即使某引擎比插件先解析，也能补齐注入，且无需该 preset 声明任何依赖。详见 [架构说明](docs/architecture.md)。
 
 ## 已知限制
 

@@ -23,7 +23,7 @@ npm run pack:release
 2. 两个包 `package.json` 的 `main` / `exports` / `files` / `dsh` 声明与实际文件一致；服务端不得声明 `dsh.client` 或导出 `./client`；
 3. 两个包各自 `locale/zh.json` 与 `locale/en.json` 的 `meta` 键一致；
 4. `client/lib/client.js` 的 zh/en 字典键一致、所有 `t('key')` 有词条；`require()` 只允许 `react` 与 `dsh.client.inject` 中声明的 Harness Client 包；
-5. 两个 `cordis.patch.yml` 都保持增量形态（服务端含 `insert` 与 gate 依赖，客户端只 `insert` 一行；**不含 `config:` 块**，不改写官方后端行）；
+5. 两个 `cordis.patch.yml` 都保持增量形态（服务端、客户端都只 `insert` 一行；**不含 `config:` 块**，不含 preset `inject` 依赖，不改写官方后端行）；
 6. 客户端插件依赖声明：`dsh.client.inject` 含 Harness Client 包、`peerDependencies` 含服务端插件、bundle id 与包名一致、RPC 指向服务端路由；
 7. 所有 Markdown 相对链接可达；
 8. 根 / `server` / `client` 三份版本一致且与 `CHANGELOG.md` 相符；
@@ -54,7 +54,7 @@ docs/                        架构、配置、开发、验证文档
 - 纯函数（`policy-schema.js`、`config-inject.js`）直接单测，覆盖边界与拒绝路径。
 - `policy-store.js` 用临时目录 + `DSH_BETTER_COMPACTION_SETTINGS_FILE`，覆盖原子写、权限、revision 冲突、损坏文件。
 - `rpc.js` 的 `handlePolicyRpc()` 用假 deps 测 dispatch；`servePolicyRpc()` 用假的 request/response 测方法、同源、body 上限与错误码。
-- `index.js` 用假 ctx 测 `internal/config` 注册、`gate` 提供、路由注册与 `reloadEngines()` 的 `noSave` 重载。
+- `index.js` 用假 ctx 测 `internal/config` 注册、`internal/plugin` / `internal/status` 自发现、registry 枚举兜底、`WeakSet` 防重复、`reloadEngines()` 的 `noSave` 重载与路由注册。
 - 不写模型调用、不写真实 `$DSH_HOME`、不依赖网络。
 
 ## 改代码时

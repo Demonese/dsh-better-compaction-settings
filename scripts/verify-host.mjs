@@ -93,10 +93,6 @@ function patchFor(pluginEntry, clientEntry, probePath) {
     `      name: ${clientEntry}`,
     `    - id: verify-probe`,
     `      name: ${probePath}`,
-    ...['preset-standard', 'preset-ptc', 'preset-minimal', 'preset-cordis'].flatMap(id => [
-      `- id: ${id}`,
-      '  inject: [betterCompactionSettingsGate]',
-    ]),
     '',
   ].join('\n');
 }

@@ -1,19 +1,8 @@
-# Register the config-tree injector before agent presets resolve their rows.
-# This patch only INSERTS one row and declares load-order dependencies for the
-# shipped preset rows. It never copies or rewrites a preset's `config` block.
+# Mount the config injector. This patch only INSERTS one row; it never copies
+# or rewrites any preset's `config` block. Injection reaches every preset that
+# mounts `@deepseek-ai/dsh-compaction-basic` by engine identity at config time,
+# with a self-healing re-resolve for engines that mount first, so no preset
+# needs to declare a load-order dependency on this plugin.
 - insert:
     - id: better-compaction-settings
       name: dsh-better-compaction-settings
-
-# `internal/config` runs at fiber resolution and the host creates preset rows
-# concurrently. Depending on the gate service guarantees our listener is
-# registered before the row containing `@deepseek-ai/dsh-compaction-basic` is
-# resolved. No preset configuration is duplicated here.
-- id: preset-standard
-  inject: [betterCompactionSettingsGate]
-- id: preset-ptc
-  inject: [betterCompactionSettingsGate]
-- id: preset-minimal
-  inject: [betterCompactionSettingsGate]
-- id: preset-cordis
-  inject: [betterCompactionSettingsGate]
