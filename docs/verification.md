@@ -101,6 +101,19 @@ npm run verify:host -- \
 
 同时 `npm run verify:host -- --headless` 的 11 项宿主检查全绿，确认 client half 仍能进入 boot roster、RPC 与注入链路未受影响。
 
+## 按模型覆盖行的下拉复验（0.1.5）
+
+用户指出「按模型覆盖」行里仍是 Provider / Model 两个输入框，要求同样改成下拉。把 `SummarizationModelField` 抽成通用 `RouteSelect`（`emptyLabel` 区分「继承」与「选择模型」两种语义），两处共用同一份目录数据。在未重启的常驻 `web` 宿主上刷新浏览器后复验：
+
+| 检查 | 结果 |
+| --- | --- |
+| 新增一条覆盖行 | 只有 1 个 `Target model` 下拉框（默认项 `Select a model…`），无 Provider / Model 输入框；全局区与预算预览共 2 个 select |
+| 下拉选项 | `DeepSeek API` 分组下 `DeepSeek-V4.1-Flash` / `DeepSeek-V4-Pro`，末项 `Custom…` |
+| 选中 `DeepSeek-V4-Pro` | 下拉值 `["deepseek-official","deepseek-v4-pro"]`，「Preview target」里的目标同步变为 `deepseek-official/deepseek-v4-pro`，证明 provider/model 已写入该行暂存态 |
+| 切到 `Custom…` | 出现单个以 `Select a model…` 为 placeholder 的文本框，值为 `deepseek-official/deepseek-v4-pro`（从已选路由反推，不丢值） |
+| 「Reload (discard unsaved changes)」 | 临时行清除，回到 `No per-model overrides yet.`，revision 仍为 1，落盘配置未改动 |
+| 行内字段 placeholder | 仍是 `inherits 0.42` / `inherits 65536` / `inherits 0.16` / `empty = use default`，继承语义未受影响 |
+
 ## 未覆盖的部分
 
 - 没有在真实 provider 上触发一次完整的压缩事务（需要长会话与真实计费/上下文窗口）。已验证的是「策略确实进入 `BasicCompactionEngine` 的构造配置」这一决定性前提，以及宿主能正常用 mock LLM 完成一次 agent 任务。

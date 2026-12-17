@@ -2,6 +2,20 @@
 
 本文件记录用户可见的变更。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.1.5] - 2026-12-17
+
+### 改进
+
+- 「按模型覆盖」每行的 `Provider` / `Model` 两个输入框也合并为**一个**下拉选择器（`Target model` / 「覆盖模型」），与全局的「摘要模型」共用同一个 `RouteSelect` 组件和 `remote.models.catalog()` 目录：按供应商分组、保留已保存但不可用的路由、支持 `Custom…` 单文本框兜底。
+- 行的默认项文案为 `选择模型…` / `Select a model…`（行必须明确指定目标，不能继承）；未选模型时保存提示改为「请选择要覆盖的模型。」。
+- 行路由的自定义模式用 UI-only 暂存键 `routeMode` / `routeText` 记录，`wireOf` 仍只输出 `provider` / `model`，落盘格式不变。
+- 去掉不再使用的 `provider` / `model` / `providerPlaceholder` / `modelPlaceholder` 字典项，中英文键集保持一致。
+
+### 验证
+
+- 60 项离线测试 + 12 项静态门禁（新增「按模型行必须用单个分组选择器、不得回到两个输入框」门禁）全绿。
+- 真实宿主 11 项检查全绿；浏览器复验行选择器的目录选项、选中后预算预览目标同步更新、`Custom…` 兜底与回滚，配置未被改动。详见 [宿主验证](docs/verification.md)。
+
 ## [0.1.4] - 2026-12-17
 
 ### 改进

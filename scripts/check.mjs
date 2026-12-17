@@ -92,6 +92,15 @@ check('client summarization selector stays one grouped control', () => {
     'summarization provider/model must not be rendered as two separate inputs');
 });
 
+check('per-model rows use one grouped selector', () => {
+  const client = read('lib/client.js');
+  assert(/fieldKey: 'modelRoute'/.test(client), 'row route selector missing');
+  assert(/rowRoute\(row\)/.test(client), 'row route must be derived from staged state');
+  assert(!/t\('(providerPlaceholder|modelPlaceholder)'\)/.test(client),
+    'per-model provider/model text inputs must not come back');
+  assert(/selectModel: '选择模型…'/.test(client), 'row empty option label drifted');
+});
+
 check('client fallback defaults match upstream schema', () => {
   const blockOf = (text, name) => {
     const match = text.match(new RegExp(`${name}\\s*=\\s*Object\\.freeze\\(\\s*\\{([\\s\\S]*?)\\}\\s*\\)`));

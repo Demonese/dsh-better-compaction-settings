@@ -39,7 +39,7 @@
 | --- | --- |
 | `version` | 固定 `1`；其它值会被拒绝并告警。 |
 | `revision` | 单调递增的乐观并发栅栏，由插件维护；手改时保持整数即可。 |
-| `defaults` | 全局默认策略，形状为下方 9 个字段的部分集合；留空沿用官方默认。设置页空输入框的 placeholder 会显示实际生效的默认值，按模型覆盖行则显示继承值；`summarizationProvider` / `summarizationModel` 在界面上合并为一个分组下拉框。 |
+| `defaults` | 全局默认策略，形状为下方 9 个字段的部分集合；留空沿用官方默认。设置页空输入框的 placeholder 会显示实际生效的默认值，按模型覆盖行则显示继承值；`summarizationProvider` / `summarizationModel` 在界面上合并为一个分组下拉框，每行的 `provider` / `model` 同样用一个分组下拉框选择。 |
 | `modelPolicies` | 精确 `{ provider, model, ...policy }` 覆盖列表，最多 128 行。 |
 | `updatedAt` | 最近一次写盘的 ISO 时间戳，插件自动生成。 |
 

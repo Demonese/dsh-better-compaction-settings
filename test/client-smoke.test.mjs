@@ -165,7 +165,7 @@ test('empty global fields advertise the authoritative upstream default', async (
   const selector = byKey('summarizationRoute');
   assert.ok(selector, 'summarization route selector missing');
   assert.deepEqual(selector.props.route, { provider: '', model: '', mode: '', text: '' });
-  assert.equal(selector.props.inheritLabel, '默认 继承对话模型');
+  assert.equal(selector.props.emptyLabel, '默认 继承对话模型');
   const rendered = flatten(selector.type(selector.props));
   assert.equal(rendered.find(node => node?.type === 'select')?.props.value, '');
   assert.equal(rendered.filter(node => node?.type === 'input').length, 0, 'no text input while inheriting');
@@ -210,7 +210,7 @@ test('summarization selector is one grouped control driven by the model catalog'
   const selector = fieldNodes(render(section, resetHooks))
     .find(node => node.props.fieldKey === 'summarizationRoute');
   assert.ok(selector);
-  assert.equal(selector.props.inheritLabel, '默认 继承对话模型');
+  assert.equal(selector.props.emptyLabel, '默认 继承对话模型');
   const rendered = flatten(selector.type(selector.props));
   const groups = rendered.filter(node => node?.type === 'optgroup');
   assert.equal(groups.length, 1);
@@ -271,8 +271,69 @@ test('expanded rows label the inherited summarization route explicitly', async (
   const selectors = fieldNodes(render(section, resetHooks))
     .filter(node => node.props.fieldKey === 'summarizationRoute');
   assert.equal(selectors.length, 2, 'global defaults and the expanded row');
-  assert.equal(selectors[0].props.inheritLabel, '默认 继承对话模型');
-  assert.equal(selectors[1].props.inheritLabel, '继承 custom-p/custom-m');
+  assert.equal(selectors[0].props.emptyLabel, '默认 继承对话模型');
+  assert.equal(selectors[1].props.emptyLabel, '继承 custom-p/custom-m');
+});
+
+const ROW_FORM = {
+  revision: 0,
+  defaults: {},
+  rows: [{ key: 'row-x', provider: '', model: '', routeMode: '', routeText: '', fields: {} }],
+};
+
+test('per-model rows use one grouped selector instead of provider/model inputs', async () => {
+  const { section, resetHooks } = await buildSection({ 2: ROW_FORM, 8: CATALOG });
+  const nodes = render(section, resetHooks);
+  // Regression: the row used to expose two coupled text inputs with
+  // "例如 deepseek-official" / "例如 deepseek-v4-flash" placeholders.
+  assert.equal(nodes.filter(node => node?.props?.placeholder === '例如 deepseek-official').length, 0);
+  assert.equal(nodes.filter(node => node?.props?.placeholder === '例如 deepseek-v4-flash').length, 0);
+  const selector = fieldNodes(nodes).find(node => node.props.fieldKey === 'modelRoute');
+  assert.ok(selector, 'row route selector missing');
+  assert.equal(selector.props.label, '覆盖模型');
+  assert.equal(selector.props.emptyLabel, '选择模型…');
+  assert.deepEqual(selector.props.route, { provider: '', model: '', mode: '', text: '' });
+  const rendered = flatten(selector.type(selector.props));
+  assert.equal(rendered.find(node => node?.type === 'select')?.props.value, '');
+  assert.deepEqual(rendered.filter(node => node?.type === 'optgroup').map(node => node.props.label), ['DeepSeek API']);
+  assert.deepEqual(rendered.filter(node => node?.type === 'option').map(node => node.children[0]),
+    ['选择模型…', 'DeepSeek-V4.1-Flash', 'DeepSeek-V4-Pro', '自定义…']);
+  assert.equal(rendered.filter(node => node?.type === 'input').length, 0);
+});
+
+test('row catalog selection stages the exact provider/model pair', async () => {
+  const { section, resetHooks } = await buildSection({ 2: ROW_FORM, 8: CATALOG });
+  const selector = fieldNodes(render(section, resetHooks))
+    .find(node => node.props.fieldKey === 'modelRoute');
+  const calls = [];
+  const rendered = flatten(selector.type({ ...selector.props, onChange: route => calls.push(route) }));
+  const options = rendered.filter(node => node?.type === 'option');
+  const select = rendered.find(node => node?.type === 'select');
+  select.props.onChange({ target: { value: options[2].props.value } });
+  assert.deepEqual(calls[0], { provider: 'deepseek-official', model: 'deepseek-v4-pro', mode: '', text: '' });
+  select.props.onChange({ target: { value: '' } });
+  assert.deepEqual(calls[1], { provider: '', model: '', mode: '', text: '' });
+});
+
+test('row custom mode keeps a single text box and preserves saved routes', async () => {
+  const form = {
+    revision: 0,
+    defaults: {},
+    rows: [{
+      key: 'row-x', provider: 'p', model: 'm', routeMode: 'custom', routeText: 'p/m', fields: {},
+    }],
+  };
+  const { section, resetHooks } = await buildSection({ 2: form, 8: CATALOG });
+  const selector = fieldNodes(render(section, resetHooks))
+    .find(node => node.props.fieldKey === 'modelRoute');
+  assert.deepEqual(selector.props.route, { provider: 'p', model: 'm', mode: 'custom', text: 'p/m' });
+  const rendered = flatten(selector.type(selector.props));
+  assert.equal(rendered.find(node => node?.type === 'select')?.props.value, 'custom');
+  const input = rendered.find(node => node?.type === 'input');
+  assert.equal(input.props.value, 'p/m');
+  assert.equal(input.props.placeholder, '选择模型…');
+  assert.deepEqual(rendered.filter(node => node?.type === 'optgroup').map(node => node.props.label),
+    ['DeepSeek API', '已保存但当前不可用']);
 });
 
 test('pure route/catalog helpers keep the wire format exact', async () => {
@@ -296,4 +357,7 @@ test('pure route/catalog helpers keep the wire format exact', async () => {
   assert.equal(normalized.groups[0].name, 'p');
   assert.deepEqual(normalized.groups[0].models, [{ id: 'm', name: 'm' }]);
   assert.equal(h.normalizeCatalog({ ok: false, error: { message: 'no catalog' } }).status, 'error');
+  assert.deepEqual(h.rowRoute({ provider: ' p ', model: ' m ', routeMode: 'custom', routeText: 'p/m' }),
+    { provider: 'p', model: 'm', mode: 'custom', text: 'p/m' });
+  assert.deepEqual(h.rowRoute({}), { provider: '', model: '', mode: '', text: '' });
 });
