@@ -147,6 +147,18 @@ check('client i18n keys', () => {
   for (const spec of requires) assert(allowed.has(spec), `unexpected client require: ${spec}`);
 });
 
+check('settings nav order follows the stock scale', () => {
+  const client = read('client/lib/client.js');
+  const settings = client.match(/ctx\.slots\.inject\('settings\.section'[\s\S]{0,400}?order:\s*(\d+)/);
+  assert(settings, 'settings.section registration with order not found');
+  equal(Number(settings[1]), 15, 'settings.section order');
+  const detail = client.match(/ctx\.slots\.inject\('plugins\.detail\.section'[\s\S]{0,300}?order:\s*(\d+)/);
+  assert(detail, 'plugins.detail.section registration with order not found');
+  equal(Number(detail[1]), 10, 'plugins.detail.section order');
+  assert(client.includes('general 0, models 10, agent-presets 20, remote-connection 25'),
+    'the stock order scale must stay documented beside the registration');
+});
+
 check('client prefers stock controls, then official style tokens', () => {
   const client = read('client/lib/client.js');
   assert(client.includes("'@deepseek-ai/dsh-client-ui-primitives/client',"),

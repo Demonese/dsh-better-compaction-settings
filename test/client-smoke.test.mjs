@@ -142,6 +142,9 @@ async function buildSection(stateOverrides = {}, options = {}) {
   const section = registered.find(entry => entry.descriptor.name === 'settings.section');
   assert.equal(section.descriptor.id, 'better-compaction-settings');
   assert.equal(typeof section.descriptor.label(), 'string');
+  assert.equal(section.descriptor.order, 15, 'settings nav order drifted from the requested slot');
+  const detail = registered.find(entry => entry.descriptor.name === 'plugins.detail.section');
+  assert.equal(detail.descriptor.order, 10, 'plugins.detail.section order must stay untouched');
   return { module, section, resetHooks, Controls };
 }
 
@@ -170,6 +173,18 @@ test('client half registers slots and uses stock Harness Client controls', async
     assert.ok(expanded.some(node => node?.type === component), `stock control ${name} is not used`);
   }
   assert.ok(nodes.length > 20);
+});
+
+test('settings nav order slots the page between Models and Agent presets', async () => {
+  const { section } = await buildSection();
+  // Stock scale: general 0, models 10, agent-presets 20, remote-connection 25.
+  // The shell sorts by ascending order; 15 must sit strictly inside 10..20,
+  // never equal to a stock entry (ties would fall back to assembly order).
+  const stock = [0, 10, 20, 25];
+  assert.equal(section.descriptor.order, 15);
+  assert.ok(stock.every(value => value !== section.descriptor.order), 'order must not tie with a stock section');
+  assert.ok(10 < section.descriptor.order && section.descriptor.order < 20,
+    'the page must render after Models and before Agent presets');
 });
 
 test('every function component in the render tree renders with its props', async () => {

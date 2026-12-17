@@ -2,6 +2,18 @@
 
 本文件记录用户可见的变更。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.2.5] - 2026-12-17
+
+### 改进
+
+- 设置侧栏的「压缩参数」原本排在「模型」之前，不符合使用习惯；现调整为紧跟「模型」之后（通用设置 → 模型 → 压缩参数 → Agent 预设 → 远程连接）。
+- 排序由 `settings.section` 注册项的 `order` 决定，官方外壳按升序渲染导航；本次只把该值从 `6` 改为 `15`（官方刻度 general 0 / models 10 / agent-presets 20 / remote-connection 25）。取 15 而非 10，避免与官方「模型」同值后依赖装配顺序；`plugins.detail.section` 的 `order: 10` 不受影响。除数字与注释外无其他代码改动。
+- 新增静态门禁「settings nav order follows the stock scale」与一条冒烟测试，锁定 `15` 落在 10 与 20 之间、不与官方刻度同值、插件详情页 order 保持 10。
+
+### 验证
+
+- 69 项离线测试 + 19 项静态门禁全绿；两个 `0.2.5` tgz 装回真实实例后由 Firefox 复验导航顺序与控制台零错误；详见 [宿主验证](docs/verification.md)。
+
 ## [0.2.4] - 2026-12-17
 
 ### 修复

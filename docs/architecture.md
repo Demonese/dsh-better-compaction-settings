@@ -122,7 +122,13 @@ server/lib/index.js reloadEngines() ──> fiber.update({...raw, ...injected}, 
 
 探针用 `isComponent()` 而非 `typeof === 'function'`：`Button` / `Input` 是 React `forwardRef` 对象。`globalThis.__BCS_STYLE_SOURCE__` 记录 `stock:<spec>` 或 `token:<reasons>`，宿主验证可直接确认官方控件是否生效。旧宿主不提供官方 primitives 时，`loadOfficial()` 捕获并告警，回退到同一套 token 实现的等价控件（`tokenControls()`），不产生白屏。
 
-### 6. 保存后的热生效
+### 6. 设置导航中的位置
+
+`settings.section` 是 `kind: 'list'` 的 slot，官方设置外壳（`ui-settings-general/src/client/index.ts`）把每个注册项投影成 `{ id, order: options.order ?? 0, label }`，再 `.sort((a, b) => a.order - b.order)` 升序渲染左侧导航；与安装顺序、加载顺序、字母序均无关。当前官方刻度：account `-10`（登录后才有）、general `0`、models `10`、agent-presets `20`、remote-connection `25`。
+
+本页注册 `order: 15`，落在「模型」与「Agent 预设」之间；刻意不与任何官方刻度同值，避免同值时退化为依赖 `entries()` 装配顺序。`plugins.detail.section` 的 `order: 10` 属于插件详情页自己的列表，与设置导航无关。`scripts/check.mjs` 的「settings nav order follows the stock scale」门禁与一条冒烟测试锁定该值。
+
+### 7. 保存后的热生效
 
 官方后端在构造时执行 `this.config = resolveConfig(config)` 并 `deepFreeze`，运行期没有配置提供者 seam。因此保存成功后，插件对在 `internal/config` 期间识别到的 basic 引擎 fiber 调用：
 

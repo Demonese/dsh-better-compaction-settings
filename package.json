@@ -1,6 +1,6 @@
 {
   "name": "dsh-better-compaction-settings-workspace",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "type": "module",
   "description": "开发与验证容器：包含 dsh-better-compaction-settings（服务端插件）与 dsh-better-compaction-settings-client（客户端插件）。",

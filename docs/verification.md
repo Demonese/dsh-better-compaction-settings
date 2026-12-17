@@ -201,6 +201,19 @@ npm run verify:host -- \
 
 环境差异：该 Firefox MCP 宿主 `matchMedia('(hover: hover)').matches === false`，官方所有 `@media (hover: hover)` 规则（包括 ghost/outline hover 底色）在此环境都不生效，因此 hover 视觉无法在这里截图验收；已改为核对变量解析值与 CSSOM 规则，二者构成完整闭环。截图留存：`/home/ubuntu/.firefox-mcp/output/bcs-0.2.4-danger-remove.png`。
 
+## 设置导航顺序调整的复验（0.2.5）
+
+两个 `0.2.5` tgz 装回真实实例（30800）并刷新 boot manifest，Firefox 直接读取设置面板 `[role=dialog] nav button` 的渲染顺序：
+
+| 检查 | 结果 |
+| --- | --- |
+| 导航顺序 | `General` → `Models` → `Compaction policy` → `Agent presets` → `Remote connection`（与官方 order 0 / 10 / 15 / 20 / 25 升序一致） |
+| 页面可用性 | 点开 `Compaction policy` 后 7 个本地化字段标签与 7 个官方 help 按钮、Save 按钮齐全，无裸键名标签 |
+| 官方控件分支 | `__BCS_STYLE_SOURCE__ === 'stock:@deepseek-ai/dsh-client-ui-primitives/client'`，`console.error` 为空 |
+| 配置未改 | 全程未点 Save，`describe` 仍 `revision: 2` / `defaults: {}` |
+
+截图留存：`/home/ubuntu/.firefox-mcp/output/bcs-0.2.5-nav-order.png`。浏览器宿主为英文 locale / light 主题，中文分支由离线测试覆盖。
+
 ## 未覆盖的部分
 
 - 没有在真实 provider 上触发一次完整的压缩事务（需要长会话与真实计费/上下文窗口）。已验证的是「策略确实进入 `BasicCompactionEngine` 的构造配置」这一决定性前提，以及宿主能正常用 mock LLM 完成一次 agent 任务。

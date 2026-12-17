@@ -1051,8 +1051,11 @@ window.__ModuleLoader__.load({
       }
 
       try {
+        // The stock shell sorts settings.section entries by ascending `order`:
+        // general 0, models 10, agent-presets 20, remote-connection 25.
+        // 15 places this page right after Models without tying to another entry.
         ctx.slots.inject('settings.section', () => ctx.slots.register(
-          { name: 'settings.section', id: PAGE_ID, order: 6, label: () => t('nav'), locale: NS },
+          { name: 'settings.section', id: PAGE_ID, order: 15, label: () => t('nav'), locale: NS },
           Section,
         ));
       } catch (error) {
