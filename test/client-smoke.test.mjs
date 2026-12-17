@@ -409,6 +409,37 @@ test('card-closing toolbars inset their buttons 16px from the card border', asyn
   assert.ok(nodes.some(node => node?.props?.style?.padding === '12px 0 0'));
 });
 
+test('Remove carries the stock danger tint while the footer layout stays verbatim', async () => {
+  const { section, resetHooks, Controls } = await buildSection({ 2: ROW_FORM, 7: CATALOG });
+  const nodes = render(section, resetHooks);
+  const footer = nodes.find(node => node?.props?.style?.justifyContent === 'flex-start');
+  const button = flatten(footer).find(node => node?.type === Controls.Button);
+  assert.equal(button.children[0], '删除');
+  assert.equal(button.props.variant, 'ghost');
+  assert.equal(button.props.size, 'sm');
+  assert.equal(button.props.style.color, 'var(--dsw-alias-state-error-primary)');
+  assert.equal(button.props.style['--dsw-alias-interactive-bg-hover'],
+    'var(--dsw-alias-interactive-bg-hover-danger)');
+  assert.deepEqual(footer.props.style,
+    { display: 'flex', justifyContent: 'flex-start', padding: '8px 0 12px' });
+});
+
+test('token fallback forwards the danger tint to its native Remove button', async () => {
+  const { section, resetHooks } = await buildSection({ 2: ROW_FORM }, { noOfficial: true });
+  const nodes = render(section, resetHooks);
+  const footer = nodes.find(node => node?.props?.style?.justifyContent === 'flex-start');
+  const fallbackButton = flatten(footer).find(node => typeof node?.type === 'function');
+  assert.ok(fallbackButton, 'fallback Remove control missing');
+  const remove = flatten(fallbackButton.type({ ...fallbackButton.props, children: fallbackButton.children[0] }))
+    .find(node => node?.type === 'button');
+  assert.ok(remove, 'fallback Remove button missing');
+  assert.equal(remove.children[0], '删除');
+  assert.equal(remove.props.style.color, 'var(--dsw-alias-state-error-primary)');
+  assert.equal(remove.props.style['--dsw-alias-interactive-bg-hover'],
+    'var(--dsw-alias-interactive-bg-hover-danger)');
+  assert.equal(remove.props.style.height, '28px', 'fallback button geometry must stay');
+});
+
 test('row catalog selection stages the exact provider/model pair', async () => {
   const { section, resetHooks } = await buildSection({ 2: ROW_FORM, 7: CATALOG });
   const selector = fieldNodes(render(section, resetHooks))

@@ -55,6 +55,7 @@ window.__ModuleLoader__.load({
       textSecondary: 'var(--dsw-alias-label-secondary)',
       textTertiary: 'var(--dsw-alias-label-tertiary)',
       error: 'var(--dsw-alias-state-error-primary)',
+      dangerHover: 'var(--dsw-alias-interactive-bg-hover-danger)',
       success: 'var(--dsw-alias-state-success-primary)',
       cardFill: 'var(--dsw-alias-settings-card-fill)',
       cardStroke: 'var(--dsw-alias-settings-card-stroke)',
@@ -317,12 +318,15 @@ window.__ModuleLoader__.load({
 
     /** Token-only stand-ins for the four stock controls, used only on older hosts. */
     function tokenControls() {
-      const button = ({ children, onClick, disabled }) => h('button', {
+      const button = ({ children, onClick, disabled, style }) => h('button', {
         type: 'button',
         style: {
           border: `0.5px solid ${TOKENS.controlStroke}`, borderRadius: TOKENS.radiusMd,
           background: 'transparent', color: TOKENS.textPrimary, font: 'inherit',
           fontSize: '13px', padding: '0 12px', height: '28px', cursor: 'pointer',
+          // Callers may layer an official danger tint on top, exactly as the
+          // stock Button atom passes `style` through to its native button.
+          ...style,
         },
         onClick, disabled,
       }, children);
@@ -923,7 +927,19 @@ window.__ModuleLoader__.load({
             route => setRowSummarizationRoute(row.key, route),
             ALL_FIELDS, inheritedPlaceholder, rowInheritLabel, row.key, saving),
           h('div', { style: styles.rowFooter },
-            h(Controls.Button, { variant: 'ghost', size: 'sm', onClick: () => removeRow(row.key) }, t('removeRow')),
+            h(Controls.Button, {
+              variant: 'ghost', size: 'sm',
+              // Mirrors the stock `.dangerButton` (ModelsSection.module.css)
+              // with tokens only: the stock Button atom has no danger variant.
+              // Scoping the hover token to this element makes ghost's own
+              // `:hover` rule resolve to the danger hover fill, no new CSS and
+              // no change to the button's size or the footer layout.
+              style: {
+                color: TOKENS.error,
+                '--dsw-alias-interactive-bg-hover': TOKENS.dangerHover,
+              },
+              onClick: () => removeRow(row.key),
+            }, t('removeRow')),
           ),
         );
 

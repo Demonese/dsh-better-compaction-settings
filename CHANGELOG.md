@@ -2,6 +2,19 @@
 
 本文件记录用户可见的变更。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.2.4] - 2026-12-17
+
+### 修复
+
+- 「按模型覆盖」行内的「删除」按钮原本是普通 `ghost` 按钮，与官方「模型」设置页删除供应商的红色危险按钮不一致，属样式规范问题。
+- 对齐官方 `ModelsSection.module.css` 的 `.dangerButton`：官方 `Button` 原子没有 `danger` variant，因此按「官方控件 → 官方 style token」的优先级，保留 `Button variant="ghost" size="sm"`（其紧凑尺寸 28px / 10px / 8px 圆角 / 12px 字号与 `.rowActions .dangerButton` 完全一致），仅通过 `style` 覆盖两个官方 token：`color: var(--dsw-alias-state-error-primary)`、`--dsw-alias-interactive-bg-hover: var(--dsw-alias-interactive-bg-hover-danger)`。后者只在该按钮元素上重定义变量，让官方 ghost 的 `:hover` 规则自动解析成危险 hover 底色，不新增任何 CSS、不改布局。
+- token 回退分支的原生 button 现在也透传 `style`，旧宿主上同样显示危险色且尺寸不变。
+- 静态门禁新增「危险 token 必须来自官方 token map、hover 变量覆盖存在、布局规则逐条保持原值」；冒烟测试新增「删除按钮危险色 + 行 footer 布局逐字段不变」「回退分支同样透传危险色」。
+
+### 验证
+
+- 68 项离线测试 + 18 项静态门禁全绿；两个 `0.2.4` tgz 装回真实实例后由 Firefox 复验文字色、hover 危险底色、按钮尺寸与布局未变、控制台零错误；详见 [宿主验证](docs/verification.md)。
+
 ## [0.2.3] - 2026-12-17
 
 ### 改进

@@ -187,6 +187,20 @@ npm run verify:host -- \
 
 中文分支由 `test/client-smoke.test.mjs` 覆盖：默认字典渲染出「触发阈值比例」「摘要输出上限 (tokens)」等本地化标签、`help.content` 含「配置键: thresholdRatio · 取值 0 到 1 之间」；`noOfficial` 回退分支把同样的键名信息并入 hint。截图留存：`/home/ubuntu/.firefox-mcp/output/bcs-0.2.3-localized-labels.png`。
 
+## 删除按钮危险色的复验（0.2.4）
+
+两个 `0.2.4` tgz 装回真实实例（30800）并刷新 boot manifest，Firefox 打开 **Settings → Compaction policy**，点 `Add override` 生成一行（仅暂存，不落盘）后检查行内 `Remove`：
+
+| 检查 | 结果 |
+| --- | --- |
+| 文字色 | `getComputedStyle` 为 `rgb(236, 19, 19)`，等于 `--dsw-alias-state-error-primary`（`#ec1313`）；官方 `ModelsSection.module.css .dangerButton` 用的同一 token |
+| hover 变量 | 按钮元素上 `--dsw-alias-interactive-bg-hover` 解析为 `#ec13130d`，与 `--dsw-alias-interactive-bg-hover-danger` 完全一致；CSSOM 确认官方规则为 `.D8qCfW_ghost:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover) }`，因此 hover 会解析成危险底色 |
+| 官方控件与尺寸 | 仍是 `D8qCfW_button D8qCfW_ghost D8qCfW_sm`；`28px` 高、`12px` 字号、`8px` 圆角、`0 10px` padding，与官方 `.rowActions .dangerButton` 一致 |
+| 布局未变 | 父级 `display:flex` / `justify-content:flex-start` / `padding:8px 0 12px`，仍是行卡片最后一个子元素；按钮底边到行卡片底边 13px，与 0.1.6 记录相同 |
+| 控制台与配置 | `__BCS_STYLE_SOURCE__ === 'stock:...'`，`console.error` 为空；`describe` 仍 `revision: 2`（点 `Add override` 只是暂存） |
+
+环境差异：该 Firefox MCP 宿主 `matchMedia('(hover: hover)').matches === false`，官方所有 `@media (hover: hover)` 规则（包括 ghost/outline hover 底色）在此环境都不生效，因此 hover 视觉无法在这里截图验收；已改为核对变量解析值与 CSSOM 规则，二者构成完整闭环。截图留存：`/home/ubuntu/.firefox-mcp/output/bcs-0.2.4-danger-remove.png`。
+
 ## 未覆盖的部分
 
 - 没有在真实 provider 上触发一次完整的压缩事务（需要长会话与真实计费/上下文窗口）。已验证的是「策略确实进入 `BasicCompactionEngine` 的构造配置」这一决定性前提，以及宿主能正常用 mock LLM 完成一次 agent 任务。

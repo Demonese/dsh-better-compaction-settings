@@ -230,7 +230,7 @@ check('all configurable row fields stay visible, with Remove in the row footer',
     'row must render every configurable field');
   assert(/rowFooter: \{[^}]*justifyContent: 'flex-start'/.test(client),
     'row footer must be left aligned');
-  assert(/h\('div', \{ style: styles\.rowFooter \},[\s\S]{0,160}?t\('removeRow'\)/.test(client),
+  assert(/h\('div', \{ style: styles\.rowFooter \},[\s\S]{0,700}?t\('removeRow'\)/.test(client),
     'Remove button must live in the row footer');
 });
 
@@ -242,6 +242,28 @@ check('toolbars closing a card keep the official 16px bottom inset', () => {
     'both card-closing toolbars must use the inset style');
   assert(/style: styles\.toolbar \},[\s\S]{0,120}?t\('reload'\)/.test(client),
     'the toolbar outside cards must keep its top-only inset');
+});
+
+check('Remove uses official danger tokens, with all layout styles untouched', () => {
+  const client = read('client/lib/client.js');
+  const footerStart = client.indexOf("h('div', { style: styles.rowFooter },");
+  const footer = client.slice(footerStart, client.indexOf("t('removeRow')", footerStart));
+  assert(footerStart >= 0 && footer.length > 0 && footer.length < 900, 'Remove button block not found');
+  assert(footer.includes("variant: 'ghost', size: 'sm'"), 'stock Button atom and compact size must stay');
+  assert(footer.includes('color: TOKENS.error'), 'Remove must use the official danger label token');
+  assert(footer.includes("'--dsw-alias-interactive-bg-hover': TOKENS.dangerHover"),
+    'Remove hover must resolve to the official danger hover token');
+  assert(client.includes("error: 'var(--dsw-alias-state-error-primary)'")
+    && client.includes("dangerHover: 'var(--dsw-alias-interactive-bg-hover-danger)'"),
+  'danger tokens must come from the official token map');
+  assert(client.includes('...style,'), 'token fallback button must forward the danger style');
+  // This change is button-only: assert the geometry definitions verbatim.
+  for (const rule of [
+    "rowFooter: { display: 'flex', justifyContent: 'flex-start', padding: '8px 0 12px' }",
+    "toolbar: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', padding: '12px 0 0' }",
+    "padding: '12px 0 16px'",
+    "page: {",
+  ]) assert(client.includes(rule), `layout rule changed: ${rule}`);
 });
 
 check('client fallback defaults match upstream schema', () => {
