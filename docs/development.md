@@ -29,7 +29,7 @@ npm run pack:release
 8. 根 / `server` / `client` 三份版本一致且与 `CHANGELOG.md` 相符；
 9. 发布文件无私钥 / 令牌模式。
 
-第 5、6 条是拆分后的核心约束门禁：既防止把 preset 配置抄进 patch，也防止两个插件退回单包结构。
+第 5、6 条是双插件结构的核心约束门禁：确保 preset 配置不进 patch、两个插件保持为独立包。
 
 ## 目录
 
@@ -78,6 +78,6 @@ docs/                        架构、配置、开发、验证文档
 也可手动安装两个本地包验证：
 
 ```bash
-dsh plugin --profile web add /absolute/path/dsh-better-compaction-settings-0.2.0.tgz
-dsh plugin --profile web add /absolute/path/dsh-better-compaction-settings-client-0.2.0.tgz
+dsh plugin --profile web add /absolute/path/dsh-better-compaction-settings-<version>.tgz
+dsh plugin --profile web add /absolute/path/dsh-better-compaction-settings-client-<version>.tgz
 ```

@@ -77,7 +77,7 @@ server/lib/index.js reloadEngines() ──> fiber.update({...raw, ...injected}, 
 - 把 `defaults` 与 `modelPolicies` 合并进该行的 `config`，其余键（`auto` 等）保留；
 - **只改返回值**，不写 `fiber.config`，也不写任何 patch 文件，所以重复解析不累积。
 
-**第二条路径（0.1.1）**：并非所有 profile 都把官方后端放进 preset 行树。`headless` 等 profile 把它挂成顶层 host 行，Loader 直接把 `row.config` 交给 fiber；且该行常常没有 `config` 键，此时 `next()` 返回 `undefined`，树注入完全看不到它。因此监听在识别到当前 fiber 就是官方引擎（`runtime.name` / `runtime.callback.name` / entry name 精确匹配）、且树注入未命中时，把 `undefined` 视作空配置，将 `defaults` 与 `modelPolicies` 合并进该 fiber 自己的 waterfall 返回值。两条路径都只改返回值；web 下同时发生，后者是前者的幂等覆盖。
+**引擎 fiber 自身路径**：部分 profile（如 `headless`）把官方后端挂成顶层 host 行而非 preset 行树，Loader 直接把 `row.config` 交给 fiber，且该行常无 `config` 键、`next()` 返回 `undefined`，树注入看不到它。监听在识别到当前 fiber 就是官方引擎（`runtime.name` / `runtime.callback.name` / entry name 精确匹配）、且树注入未命中时，把 `undefined` 视作空配置，将 `defaults` 与 `modelPolicies` 合并进该 fiber 自己的 waterfall 返回值。两条路径都只改返回值；web 下同时发生，后者是前者的幂等覆盖。
 
 注入值最终会经过官方 `resolveConfig()` 的二次校验，因此 `server/lib/policy-schema.js` 完整复刻了那套约束（白名单、比例范围、整数、互斥、成对、去重、`retainRatio < thresholdRatio`）。非法配置会让插件加载失败并给出明确错误，而不是静默生效。真实宿主上的验证方式与结果见 [宿主验证](verification.md)。
 
@@ -117,7 +117,7 @@ server/lib/index.js reloadEngines() ──> fiber.update({...raw, ...injected}, 
 设置页遵循「官方控件 → 官方 style token → 自定义样式」的优先级：
 
 1. `require('@deepseek-ai/dsh-client-ui-primitives/client')` 取官方 `SettingsForm`、`SettingsValueField`、`Button`、`Input`。`SettingsForm` 提供官方 footer 保存按钮；本页把 staged 状态适配成官方 `SettingsFormShell`（`available` / `writable` / `dirty` / `invalid` / `saving` / `failed`），`dirty` 由 `wireOf(form)` 与 `wireOf(formFrom(describe))` 比较得到，`invalid` 复用 `validateStaged` 的字段规则。暂存状态在组件本地，故 `onDiscard` 为空实现，卸载即丢弃且不额外发 RPC。
-2. 官方未导出分组 `<select>` 与页面卡片容器，故按 `GeneralSection.module.css`、`fields.module.css`、`ConfigField.module.css` 的 `--dsw-*` 值复刻：`--dsw-alias-settings-card-fill/-stroke`、`--dsw-radius-xl`、`--dsw-alias-border-l2/-l4`、`--dsw-alias-bg-layer-3`、`--dsw-alias-label-*`、`--dsw-radius-md` 等。宿主的 `.options` 出口已有 padding，页面不再叠加自己的 padding / max-width。
+2. 官方未导出分组 `<select>` 与页面卡片容器，故按 `GeneralSection.module.css`、`fields.module.css`、`ConfigField.module.css` 的 `--dsw-*` 值复刻：`--dsw-alias-settings-card-fill/-stroke`、`--dsw-radius-xl`、`--dsw-alias-border-l2/-l4`、`--dsw-alias-bg-layer-3`、`--dsw-alias-label-*`、`--dsw-radius-md` 等。宿主的 `.options` 出口已有 padding，页面不叠加自己的 padding / max-width。
 3. 仅 flex / gap 几何为本页布局规则；无硬编码颜色、无自定义调色板。`scripts/check.mjs` 有对应门禁。
 
 探针用 `isComponent()` 而非 `typeof === 'function'`：`Button` / `Input` 是 React `forwardRef` 对象。`globalThis.__BCS_STYLE_SOURCE__` 记录 `stock:<spec>` 或 `token:<reasons>`，宿主验证可直接确认官方控件是否生效。旧宿主不提供官方 primitives 时，`loadOfficial()` 捕获并告警，回退到同一套 token 实现的等价控件（`tokenControls()`），不产生白屏。
